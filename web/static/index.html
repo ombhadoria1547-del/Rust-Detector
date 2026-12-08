@@ -8,13 +8,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
 <header class="top">
+  <svg class="waves" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">
+    <path class="w1" d="M0 60 Q 37.5 20 75 60 T 150 60 T 225 60 T 300 60 T 375 60 T 450 60 T 525 60 T 600 60 T 675 60 T 750 60 T 825 60 T 900 60 T 975 60 T 1050 60 T 1125 60 T 1200 60 T 1275 60 T 1350 60"/>
+    <path class="w2" d="M0 60 Q 50 95 100 60 T 200 60 T 300 60 T 400 60 T 500 60 T 600 60 T 700 60 T 800 60 T 900 60 T 1000 60 T 1100 60 T 1200 60 T 1300 60 T 1400 60"/>
+  </svg>
   <div class="wrap top-inner">
     <h1 class="wordmark">Rust detector</h1>
-    <p class="lede">Estimate how corroded a metal sample is from the electric field its surrounding receivers pick up.</p>
+    <p class="lede">Send a wave at an iron sample, listen with the receivers around it, and read how much of the iron has rusted.</p>
   </div>
 </header>
 
@@ -27,20 +31,20 @@
         <h3 id="edit-title" class="edit-title">Current reading</h3>
         <fieldset>
           <legend><span class="swatch sx"></span><span>E<sub>x</sub> field</span></legend>
-          <label>Real <input name="ex_re" inputmode="decimal" autocomplete="off"></label>
-          <label>Imaginary <input name="ex_im" inputmode="decimal" autocomplete="off"></label>
+          <label>Real <input name="ex_re" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ex_re"></small></label>
+          <label>Imaginary <input name="ex_im" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ex_im"></small></label>
         </fieldset>
         <fieldset>
           <legend><span class="swatch sy"></span><span>E<sub>y</sub> field</span></legend>
-          <label>Real <input name="ey_re" inputmode="decimal" autocomplete="off"></label>
-          <label>Imaginary <input name="ey_im" inputmode="decimal" autocomplete="off"></label>
+          <label>Real <input name="ey_re" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ey_re"></small></label>
+          <label>Imaginary <input name="ey_im" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ey_im"></small></label>
         </fieldset>
         <label class="angle-field">Receiver angle (degrees)
-          <input name="angle" type="number" min="0" max="360" step="any" value="0">
+          <input name="angle" inputmode="decimal" autocomplete="off" value="0"><small class="field-msg" id="m-angle"></small>
         </label>
-        <p class="hint">Drag the marker on the ring to change the angle; the estimate updates as you move it.</p>
+        <p class="hint">Drag the marker on the ring to change the angle; the estimate follows. You can paste a whole row (angle, Ex real, Ex imaginary, Ey real, Ey imaginary) or a value like 0.12−0.34i into any box.</p>
         <div class="actions two">
-          <button type="submit" class="primary">Estimate rust</button>
+          <button type="submit" id="estimate" class="primary">Estimate rust</button>
           <button type="button" id="save" class="ghost">Save &amp; next reading</button>
         </div>
         <button type="button" id="cancel-edit" class="link" hidden>Stop editing, keep the saved values</button>
@@ -63,14 +67,17 @@
     </div>
 
     <figure class="ring-wrap">
-      <svg id="ring" viewBox="-200 -200 400 400" role="img" aria-label="Receiver ring around the sample, with the field pattern"></svg>
-      <figcaption>Receivers sit every 3.64° around the sample; filled ones are in your readings. Solid lines show |E| around the ring at the estimated rust level; dashed lines show a rust-free sample.</figcaption>
+      <div class="stage">
+        <canvas id="scene" aria-hidden="true"></canvas>
+        <svg id="ring" viewBox="-200 -200 400 400" role="img" aria-label="Iron sample with the receiver ring around it"></svg>
+      </div>
+      <figcaption>The transmitter on the left sends a wave at the iron bar; the bar scatters it to 99 receivers on the ring. Lit receivers are in your sample. The outlines show field strength around the ring for the estimated rust (solid) and for clean iron (dashed).</figcaption>
     </figure>
 
     <aside class="result" aria-live="polite">
       <div id="result-empty" class="empty"><p>Type a reading and choose <strong>Estimate rust</strong>. Use <strong>Save &amp; next reading</strong> to add more receivers of the same sample.</p></div>
       <div id="result" hidden>
-        <p class="result-label">Estimated rust</p>
+        <p class="result-label"><span id="r-label">Estimated rust</span> <span id="busy" class="busy" hidden>Updating</span></p>
         <p class="big"><span id="r-value">0</span><span class="unit">%</span></p>
         <div class="scale" aria-hidden="true">
           <div class="scale-track"></div><div id="r-band" class="scale-band"></div><div id="r-mark" class="scale-mark"></div>
@@ -166,31 +173,15 @@
         <p>The range is the estimate plus or minus the error that 80% of held-out samples stayed within, for the same setup and number of readings.</p>
       </li>
     </ol>
-    <div class="compare">
-      <h3>Old and new model on the same test</h3>
-      <p>Average error in rust % points when the rust level being tested was hidden from the model:</p>
-      <table>
-        <thead><tr><th scope="col">Method</th><th scope="col">Group A</th><th scope="col">Group B</th></tr></thead>
-        <tbody>
-          <tr><td>Always guess the average</td><td>25.0</td><td>25.0</td></tr>
-          <tr><td>Previous model, one reading</td><td>5.4</td><td>13.1</td></tr>
-          <tr><td>This model, one reading</td><td>5.5</td><td>13.7</td></tr>
-          <tr class="ours"><td>This model, 3 receivers</td><td>3.4</td><td>10.4</td></tr>
-          <tr class="ours"><td>This model, 5 receivers</td><td>2.9</td><td>9.9</td></tr>
-          <tr class="ours"><td>This model, all 99 receivers</td><td>2.6</td><td>10.1</td></tr>
-        </tbody>
-      </table>
-      <p>One reading can't pin the rust level down much further: at a single receiver, quite different rust levels can produce nearly the same field. Several receivers remove that ambiguity. Files 5, 7, 8 and 9 stay near 10 points because rust changes their field by only about 2% in total.</p>
-    </div>
   </section>
 </main>
 
 <footer class="wrap foot">
-  <p>Dataset: 20 files (E<sub>x</sub>, E<sub>y</sub> × 10), 99 receiver angles, 999 rust levels from 0% to 100%. The 360° row and the duplicated 0.1% and 99.9% columns were removed.</p>
+  <p>Built on 20 recorded field files: 10 setups, 99 receiver angles, rust from 0% to 100% in 0.1% steps.</p>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>
