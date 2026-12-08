@@ -63,66 +63,143 @@ svg.addEventListener("keydown", (e) => {
 });
 
 /* ---------- readings ---------- */
-const form = $("#reading"), FIELDS = ["ex_re", "ex_im", "ey_re", "ey_im", "angle"];
-form.angle.addEventListener("input", () => { const v = parseFloat(form.angle.value); if (!isNaN(v)) setAngle(v, true); });
-FIELDS.forEach((n) => form[n].addEventListener("input", () => form[n].removeAttribute("aria-invalid")));
+const form = $("#reading"), FIELDS = ["ex_re", "ex_im", "ey_re", "ey_im", "angle"], VALS = ["ex_re", "ex_im", "ey_re", "ey_im"];
+state.editing = null; state.active = []; state.past = JSON.parse(localStorage.getItem("rust-past") || "[]");
 function showNotice(msg) { const e = $("#notice"); e.textContent = msg; e.hidden = !msg; }
 function showError(msg) { const e = $("#form-error"); e.textContent = msg; e.hidden = !msg; }
-function readForm() {
+function readForm(mark = true) {
   const out = {}, bad = [];
-  for (const n of FIELDS) { const v = parseFloat(String(form[n].value).replace(",", ".")); if (!isFinite(v)) { bad.push(n); form[n].setAttribute("aria-invalid", "true"); } else out[n] = v; }
+  for (const n of FIELDS) { const v = parseFloat(String(form[n].value).replace(",", ".")); if (!isFinite(v)) { bad.push(n); if (mark) form[n].setAttribute("aria-invalid", "true"); } else out[n] = v; }
   return { out, bad };
 }
-function formEmpty() { return ["ex_re", "ex_im", "ey_re", "ey_im"].every((n) => form[n].value.trim() === ""); }
-function addFromForm() {
-  const { out, bad } = readForm();
-  if (bad.length) { showError("Enter a number in each highlighted box. Use a dot or comma for decimals."); form[bad[0]].focus(); return false; }
-  showError("");
-  if (state.truth) { state.readings = []; state.truth = null; showNotice("Started a new sample: the dataset readings that were loaded have been cleared."); }
-  state.readings.push(out);
-  for (const n of ["ex_re", "ex_im", "ey_re", "ey_im"]) form[n].value = "";
-  renderList(); form.ex_re.focus(); return true;
+const formEmpty = () => VALS.every((n) => form[n].value.trim() === "");
+const formComplete = () => readForm(false).bad.length === 0;
+function clearForm() { VALS.forEach((n) => { form[n].value = ""; form[n].removeAttribute("aria-invalid"); }); }
+function setEditing(i) {
+  state.editing = i;
+  $("#edit-title").textContent = i === null ? "Current reading" : `Editing saved reading ${i + 1} (${fmt(state.readings[i].angle)}°)`;
+  $("#edit-title").classList.toggle("editing", i !== null);
+  $("#save").textContent = i === null ? "Save & next reading" : "Update reading";
+  $("#cancel-edit").hidden = i === null;
 }
-const DISAGREE = 30;   // 95% of genuine readings alone land within this of the combined estimate (held-out test)
-function renderList(checks, res) {
+/* the readings used for an estimate: saved ones, with the form standing in for the one being edited, or added as the current reading */
+function activeList() {
+  const cur = formComplete() ? readForm(false).out : null, list = state.readings.map((r) => ({ ...r, kind: "saved" }));
+  if (state.editing !== null) { if (cur) list[state.editing] = { ...cur, kind: "editing" }; }
+  else if (cur) list.push({ ...cur, kind: "current" });
+  return list;
+}
+const DISAGREE = 30;   // 95% of genuine readings on their own land within this of the combined estimate (held-out test)
+const short = (r) => `Ex ${fmt(r.ex_re, 4)}${r.ex_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ex_im), 4)}i, Ey ${fmt(r.ey_re, 4)}${r.ey_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ey_im), 4)}i`;
+function renderList(res) {
   const ol = $("#list"); ol.innerHTML = "";
-  state.readings.forEach((r, i) => {
-    const li = document.createElement("li");
-    const own = res && res.per_reading && res.per_reading.length === state.readings.length ? res.per_reading[i] : null;
-    const off = own !== null && state.readings.length > 1 && Math.abs(own - res.rust) > DISAGREE;
-    if ((checks && checks[i] && checks[i].distance >= 0.25) || off) li.classList.add("bad");
+  const list = res ? state.active : activeList();
+  list.forEach((r, i) => {
+    const li = document.createElement("li"); li.className = "row " + (r.kind === "current" ? "current" : r.kind === "editing" ? "editing" : "");
+    const own = res && res.per_reading.length === list.length ? res.per_reading[i] : null;
+    const off = own !== null && list.length > 1 && Math.abs(own - res.rust) > DISAGREE;
+    const far = res && res.checks && res.checks[i] && res.checks[i].distance >= 0.25;
+    if (off || far) li.classList.add("bad");
     const tag = own === null ? "" : `<em title="What this reading gives on its own">${off ? "disagrees: " : "alone "}${fmt(own, 0)}%</em>`;
-    li.innerHTML = `<b>${fmt(r.angle)}°</b><span>Ex ${fmt(r.ex_re, 4)}${r.ex_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ex_im), 4)}i, Ey ${fmt(r.ey_re, 4)}${r.ey_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ey_im), 4)}i</span>${tag}<button type="button" aria-label="Remove reading at ${fmt(r.angle)}°">×</button>`;
-    li.querySelector("button").addEventListener("click", () => { state.readings.splice(i, 1); state.truth = null; renderList(); });
+    const label = r.kind === "current" ? "Current, not saved" : short(r);
+    li.innerHTML = `<b>${fmt(r.angle)}°</b><span>${label}</span>${tag}` + (r.kind === "current" ? "<i></i>" : `<button type="button" aria-label="Delete reading at ${fmt(r.angle)}°">×</button>`);
+    if (r.kind !== "current") {
+      const idx = i;
+      li.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        const x = state.readings[idx]; FIELDS.forEach((n) => { form[n].value = x[n]; form[n].removeAttribute("aria-invalid"); });
+        setAngle(x.angle, true); setEditing(idx); showNotice("");
+        form.ex_re.focus();
+      });
+      li.querySelector("button").addEventListener("click", () => {
+        state.readings.splice(idx, 1); if (state.editing === idx) { setEditing(null); clearForm(); } else if (state.editing > idx) setEditing(state.editing - 1);
+        state.truth = null; afterChange();
+      });
+      li.tabIndex = 0; li.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === li) li.click(); });
+    }
     ol.appendChild(li);
   });
   const n = state.readings.length;
-  $("#list-title").textContent = !n ? "No readings added" : state.truth ? `Dataset sample: file ${state.truth.file}, ${n} reading${n > 1 ? "s" : ""}` : `${n} reading${n > 1 ? "s" : ""} of this sample`;
-  $("#clear").hidden = !n; $("#list-empty").hidden = !!n; markUsed();
+  $("#list-title").textContent = !n ? "No saved readings" : state.truth ? `Dataset sample: file ${state.truth.file}, ${n} reading${n > 1 ? "s" : ""}` : `${n} saved reading${n > 1 ? "s" : ""} of this sample`;
+  $("#sample-actions").hidden = !n && !formComplete(); $("#list-empty").hidden = !!n || list.length > 0; markUsed();
 }
-$("#add").addEventListener("click", addFromForm);
-$("#clear").addEventListener("click", () => { state.readings = []; state.truth = null; showNotice(""); renderList(); });
+function saveReading() {
+  const { out, bad } = readForm();
+  if (bad.length) { showError("Enter a number in each highlighted box. Use a dot or comma for decimals."); form[bad[0]].focus(); return false; }
+  showError("");
+  if (state.editing !== null) { state.readings[state.editing] = out; state.truth = null; showNotice(`Reading ${state.editing + 1} updated.`); setEditing(null); }
+  else {
+    if (state.truth) { state.readings = []; state.truth = null; showNotice("Started a new sample: the dataset readings that were loaded have been cleared."); }
+    else showNotice(`Saved. Enter the next receiver of the same sample.`);
+    state.readings.push(out);
+  }
+  clearForm(); form.ex_re.focus(); afterChange(); return true;
+}
+function afterChange() { renderList(); if (activeList().length) run(); else resetResult(); }
+function resetResult() { state.result = null; $("#result").hidden = true; $("#result-empty").hidden = false; }
+$("#save").addEventListener("click", saveReading);
+$("#cancel-edit").addEventListener("click", () => { setEditing(null); clearForm(); afterChange(); });
+$("#clear").addEventListener("click", () => { state.readings = []; state.truth = null; setEditing(null); clearForm(); showNotice("Sample discarded."); renderList(); resetResult(); });
+$("#finish").addEventListener("click", async () => {
+  if (formComplete() && state.editing === null) state.readings.push(readForm(false).out);
+  else if (formComplete() && state.editing !== null) state.readings[state.editing] = readForm(false).out;
+  if (!state.readings.length) { showError("Save at least one reading first."); return; }
+  setEditing(null); clearForm(); await run();
+  const r = state.result;
+  state.past.unshift({ time: new Date().toLocaleString(), readings: state.readings, rust: r.rust, low: r.low, high: r.high, group: r.group, truth: state.truth });
+  state.past = state.past.slice(0, 30); localStorage.setItem("rust-past", JSON.stringify(state.past));
+  state.readings = []; state.truth = null; renderList(); renderPast(); resetResult();
+  showNotice(`Sample saved to Past samples (${fmt(r.rust)}% rust). Enter the first receiver of the next sample.`);
+});
+function renderPast() {
+  const ol = $("#past"); ol.innerHTML = ""; $("#past-box").hidden = !state.past.length;
+  state.past.forEach((p, i) => {
+    const li = document.createElement("li"); li.tabIndex = 0;
+    li.innerHTML = `<span><b>${fmt(p.rust)}%</b> from ${p.readings.length} reading${p.readings.length > 1 ? "s" : ""}, group ${esc(p.group)}${p.truth ? `, dataset file ${p.truth.file}` : ""}</span><em>${esc(p.time)}</em><button type="button" aria-label="Delete this past sample">×</button>`;
+    li.addEventListener("click", (e) => {
+      if (e.target.closest("button")) { state.past.splice(i, 1); localStorage.setItem("rust-past", JSON.stringify(state.past)); renderPast(); return; }
+      state.readings = p.readings.map((r) => ({ ...r })); state.truth = p.truth || null; setEditing(null); clearForm();
+      setAngle(state.readings[0].angle); showNotice(`Loaded the sample from ${p.time}. Click a reading to check or edit it.`); afterChange();
+      window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+    });
+    li.addEventListener("keydown", (e) => { if (e.key === "Enter") li.click(); });
+    ol.appendChild(li);
+  });
+}
+$("#past-clear").addEventListener("click", () => { state.past = []; localStorage.removeItem("rust-past"); renderPast(); });
 form.addEventListener("submit", (e) => {
   e.preventDefault();
-  if (!formEmpty() && !addFromForm()) return;
-  if (!state.readings.length) { showError("Enter a reading first: the four field values and the angle."); return; }
+  if (!formEmpty() && !formComplete()) { const { bad } = readForm(); showError("Enter a number in each highlighted box. Use a dot or comma for decimals."); form[bad[0]].focus(); return; }
+  if (!activeList().length) { showError("Enter a reading first: the four field values and the angle."); return; }
   run();
 });
+/* live update: changing the angle or a value re-estimates once a result is showing */
+let liveTimer = null;
+function liveUpdate() { renderList(); if (!state.result || !formComplete()) return; clearTimeout(liveTimer); liveTimer = setTimeout(run, 180); }
+form.angle.addEventListener("input", () => { const v = parseFloat(form.angle.value); if (!isNaN(v)) setAngle(v, true); });
+FIELDS.forEach((n) => form[n].addEventListener("input", () => { form[n].removeAttribute("aria-invalid"); liveUpdate(); }));
+const _setAngle = setAngle;
+setAngle = function (a, fromInput) { _setAngle(a, fromInput); if (!fromInput && state.result) liveUpdate(); };
 
+let runSeq = 0;
 async function run() {
   showError("");
+  const list = activeList(); if (!list.length) return;
+  const seq = ++runSeq;
   try {
-    const body = { readings: state.readings };
+    const body = { readings: list.map(({ kind, ...r }) => r) };
     const r = await api("/api/predict", body);
     let held = null;
     if (state.truth) held = await api("/api/predict", { ...body, holdout: { file: state.truth.file, rust: state.truth.rust } });
-    state.result = r;
-    renderList(r.checks, held || r); renderResult(r, held);
-    const first = state.readings[0];
+    if (seq !== runSeq) return;   // a newer request superseded this one
+    state.result = r; state.active = list;
+    renderList(held ? { ...held, checks: r.checks } : r); renderResult(r, held);
+    const first = list[list.length - 1];
     const [pat, curve] = await Promise.all([api(`/api/pattern?group=${r.group}&rust=${r.rust}`), api(`/api/curve?group=${r.group}&angle=${first.angle}`)]);
+    if (seq !== runSeq) return;
     drawPattern(pat); setRustLayer(r.rust);
     renderStats(r); consistChart(held || r, !!held); nChart(r); curveChart(curve, first, r);
-    if (state.truth) addHistory(state.truth, r, held);
+    if (state.truth && !state.truthLogged) { addHistory(state.truth, r, held); state.truthLogged = true; }
   } catch (err) { showError(err.message); }
 }
 
@@ -144,7 +221,7 @@ function renderResult(r, held) {
     if (c.suspect) msgs.push(`<strong>${where}check ${esc(c.suspect.field)}.</strong> The other three values match file ${c.suspect.file} at ${fmt(c.suspect.rust)}% rust, where ${esc(c.suspect.field)} is ${c.suspect.expected.toPrecision(8)}. You entered ${c.suspect.entered.toPrecision(8)}.`);
     else if (c.distance >= 0.25) msgs.push(`<strong>${where}this reading doesn't match any recorded field at its angle.</strong> Check that each value is in the right box and the angle is right.`);
   });
-  state.readings.forEach((x) => {
+  state.active.forEach((x) => {
     const v = [x.ex_re, x.ex_im, x.ey_re, x.ey_im]; let dup = false;
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (v[a] === v[b] && v[a] !== 0) dup = true;
     if (dup) msgs.push(`Reading at ${fmt(x.angle)}°: two of its values are identical, which usually means one was pasted twice.`);
@@ -152,10 +229,10 @@ function renderResult(r, held) {
   const src = held || r;
   const dis = r.n_readings > 1 ? src.per_reading.map((p, i) => [p, i]).filter(([p]) => Math.abs(p - src.rust) > DISAGREE) : [];
   if (dis.length) msgs.push(`<strong>${dis.length === 1 ? "One reading points" : dis.length + " readings point"} to a very different rust level</strong> (${dis.map(([p, i]) => `${fmt(r.angles[i])}° alone gives ${fmt(p, 0)}%`).join(", ")}). Check it belongs to this sample and was typed correctly.`);
-  if (r.n_readings > 1) msgs.push("Only add readings from the same sample. A reading from another sample can shift the answer without looking wrong.");
+  if (r.n_readings > 1 && dis.length) msgs.push("Only save readings from the same sample. A reading from another sample can shift the answer; small mix-ups can't be detected.");
   if (!doubtful && worst >= 0.12) msgs.push("Some readings sit a little outside the dataset, so the estimate may be less accurate than shown.");
   if (r.group === "B" && !doubtful) msgs.push("Group B readings barely change with rust (about 2% from clean to fully rusted), so even many receivers leave about ±10 points of error.");
-  if (r.n_readings === 1 && !doubtful) msgs.push("Add readings from a few more receivers of the same sample to narrow this down: 3 receivers cut the error on group A from about 5.5 to 3.4 points.");
+  if (r.n_readings === 1 && !doubtful) msgs.push("Save this reading and add a few more receivers of the same sample to narrow this down: 3 receivers cut the error on group A from about 5.5 to 3.4 points.");
   const w = $("#r-warn"); w.innerHTML = msgs.map((m) => `<p>${m}</p>`).join(""); w.hidden = !msgs.length; w.classList.toggle("alert", doubtful);
   const t = $("#truth");
   if (state.truth) {
@@ -176,9 +253,9 @@ async function loadSample(q) {
   try {
     const s = await api("/api/sample?" + new URLSearchParams(q));
     state.readings = s.readings.map((r) => ({ ...r }));
-    state.truth = { file: s.file, rust: s.rust };
-    for (const n of ["ex_re", "ex_im", "ey_re", "ey_im"]) form[n].value = "";
-    setAngle(s.readings[0].angle); renderList(); await run();
+    state.truth = { file: s.file, rust: s.rust }; state.truthLogged = false;
+    setEditing(null); clearForm(); showNotice("");
+    _setAngle(s.readings[0].angle); renderList(); await run();
   } catch (err) { showError(err.message); }
 }
 function addHistory(t, r, h) {
@@ -243,7 +320,7 @@ function curveChart(curve, reading, r) {
 
 /* ---------- init ---------- */
 (async function init() {
-  buildRing(); renderList();
+  buildRing(); renderList(); renderPast();
   document.querySelectorAll(".math").forEach((m) => { try { katex.render(m.dataset.tex, m, { displayMode: true, throwOnError: false }); } catch { m.textContent = m.dataset.tex; } });
   const meta = await api("/api/meta");
   pick.file.innerHTML = meta.files.map((f) => `<option value="${f}">File ${f} (group ${meta.groups.B.includes(f) ? "B" : "A"})</option>`).join("");

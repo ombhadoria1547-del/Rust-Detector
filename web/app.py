@@ -5,6 +5,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 from model_v3 import RustModelV3
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+
+
+@app.after_request
+def no_cache(resp):
+    resp.headers["Cache-Control"] = "no-store"   # always serve the latest page after an update
+    return resp
 M = RustModelV3()
 V, RUST, ANG = M.V, M.rust, M.angles
 GIDX = {g: [f - 1 for f in fs] for g, fs in M.groups.items()}

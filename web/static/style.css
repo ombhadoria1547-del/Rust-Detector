@@ -181,3 +181,15 @@ th { color: var(--muted); font-weight: 600; }
 .list li { grid-template-columns: 4.2rem 1fr auto auto; }
 .list li em { font-style: normal; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
 .list li.bad em { color: var(--oxide); font-weight: 650; }
+
+.edit-title { font-size: var(--step-0); margin-bottom: 0.6rem; }
+.edit-title.editing { color: var(--oxide); }
+.sample-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }
+.sample-actions .ghost { padding: 0.6rem 0.8rem; font-size: var(--step--1); }
+.list li.row { cursor: pointer; }
+.list li.row:hover { border-color: var(--ink); }
+.list li.current { border-style: dashed; background: transparent; }
+.list li.editing { border-color: var(--oxide); box-shadow: 0 0 0 2px var(--oxide-soft); }
+.past li { grid-template-columns: 1fr auto auto; cursor: pointer; }
+.past li:hover { border-color: var(--ink); }
+#cancel-edit { margin-top: 0.5rem; }

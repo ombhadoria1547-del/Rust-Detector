@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -23,7 +23,8 @@
     <div class="reading">
       <form id="reading" novalidate>
         <h2>Readings of your sample</h2>
-        <p class="hint lead-hint">Each receiver gives its own E<sub>x</sub> and E<sub>y</sub>. Add readings from several receivers of the same sample: they are matched together into one estimate, and more receivers mean a more precise answer.</p>
+        <p class="hint lead-hint">Each receiver gives its own E<sub>x</sub> and E<sub>y</sub>. Enter one receiver at a time. All saved readings of the sample are matched together into one estimate; more receivers give a more precise answer.</p>
+        <h3 id="edit-title" class="edit-title">Current reading</h3>
         <fieldset>
           <legend><span class="swatch sx"></span><span>E<sub>x</sub> field</span></legend>
           <label>Real <input name="ex_re" inputmode="decimal" autocomplete="off"></label>
@@ -37,18 +38,27 @@
         <label class="angle-field">Receiver angle (degrees)
           <input name="angle" type="number" min="0" max="360" step="any" value="0">
         </label>
-        <p class="hint">Drag the marker on the ring to set the angle of this reading.</p>
+        <p class="hint">Drag the marker on the ring to change the angle; the estimate updates as you move it.</p>
         <div class="actions two">
-          <button type="button" id="add" class="ghost">Add reading</button>
           <button type="submit" class="primary">Estimate rust</button>
+          <button type="button" id="save" class="ghost">Save &amp; next reading</button>
         </div>
+        <button type="button" id="cancel-edit" class="link" hidden>Stop editing, keep the saved values</button>
         <p id="form-error" class="error" role="alert" hidden></p>
         <p id="notice" class="notice" role="status" hidden></p>
       </form>
       <div class="list-box">
-        <div class="list-head"><h3 id="list-title">No readings added</h3><button type="button" id="clear" class="link" hidden>Start a new sample</button></div>
+        <div class="list-head"><h3 id="list-title">No saved readings</h3></div>
         <ol id="list" class="list"></ol>
-        <p id="list-empty" class="hint">Estimate rust with nothing added uses the reading in the boxes above on its own. <button type="button" id="example" class="link">Load an example sample</button></p>
+        <p id="list-empty" class="hint">Saved readings appear here. Click one to load it back for checking or editing. <button type="button" id="example" class="link">Load an example sample</button></p>
+        <div class="sample-actions" id="sample-actions" hidden>
+          <button type="button" id="finish" class="ghost">Finish sample &amp; start the next</button>
+          <button type="button" id="clear" class="link">Discard this sample</button>
+        </div>
+      </div>
+      <div class="list-box" id="past-box" hidden>
+        <div class="list-head"><h3>Past samples</h3><button type="button" id="past-clear" class="link">Clear history</button></div>
+        <ol id="past" class="list past"></ol>
       </div>
     </div>
 
@@ -58,7 +68,7 @@
     </figure>
 
     <aside class="result" aria-live="polite">
-      <div id="result-empty" class="empty"><p>Type a reading and choose <strong>Add reading</strong> for each receiver of your sample, then choose <strong>Estimate rust</strong>.</p></div>
+      <div id="result-empty" class="empty"><p>Type a reading and choose <strong>Estimate rust</strong>. Use <strong>Save &amp; next reading</strong> to add more receivers of the same sample.</p></div>
       <div id="result" hidden>
         <p class="result-label">Estimated rust</p>
         <p class="big"><span id="r-value">0</span><span class="unit">%</span></p>
@@ -117,7 +127,7 @@
     </form>
     <div class="table-box">
       <table id="history">
-        <caption>Samples checked this session</caption>
+        <caption>Dataset checks this session</caption>
         <thead><tr><th scope="col">File</th><th scope="col">Receivers</th><th scope="col">True rust</th><th scope="col">Live estimate</th><th scope="col">Held-out estimate</th><th scope="col">Held-out error</th></tr></thead>
         <tbody></tbody>
       </table>
@@ -181,6 +191,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>
