@@ -29,6 +29,7 @@ res = {"MAE": e.mean(), "RMSE": np.sqrt((e**2).mean()), "median_AE": np.median(e
        "MAE_groupA": e[grp == 0].mean(), "MAE_groupB": e[grp == 1].mean(), "router_accuracy": (G == grp).mean(),
        "interval_80_coverage": ((y >= LO) & (y <= HI)).mean(), "interval_80_mean_width": (HI - LO).mean()}
 res = {k: float(v) for k, v in res.items()}; print(json.dumps(res, indent=1), flush=True)
+np.savez_compressed("reports/v2_cv_predictions.npz", y=y, pred=P, lo=np.minimum(LO, P), hi=np.maximum(HI, P), file_id=f, angle=ang, group=grp, routed=G)
 m = json.load(open("reports/metrics.json")); m["single_angle_v2_group_routed_ref_norm"] = {"rust_block_cv": res}; json.dump(m, open("reports/metrics.json", "w"), indent=2)
 router = HistGradientBoostingClassifier(random_state=0).fit(*(lambda i: (X[i], grp[i]))(sub(np.arange(len(y)), 300000)))
 final = RustModelV2(router, refs, T["angles"], {g: fit3(sub(np.where(grp == g)[0], 500000)) for g in (0, 1)})

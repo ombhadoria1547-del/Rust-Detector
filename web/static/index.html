@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rust detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <h1 class="wordmark">Rust detector</h1>
+    <p class="lede">Estimate how corroded a metal sample is from the electric field its surrounding receivers pick up.</p>
+  </div>
+</header>
+
+<main>
+  <section class="wrap bench" aria-label="Measurement and prediction">
+    <form id="reading" class="reading" novalidate>
+      <h2>Your reading</h2>
+      <fieldset>
+        <legend><span class="swatch sx"></span><span>E<sub>x</sub> field</span></legend>
+        <label>Real <input name="ex_re" inputmode="decimal" autocomplete="off" required></label>
+        <label>Imaginary <input name="ex_im" inputmode="decimal" autocomplete="off" required></label>
+      </fieldset>
+      <fieldset>
+        <legend><span class="swatch sy"></span><span>E<sub>y</sub> field</span></legend>
+        <label>Real <input name="ey_re" inputmode="decimal" autocomplete="off" required></label>
+        <label>Imaginary <input name="ey_im" inputmode="decimal" autocomplete="off" required></label>
+      </fieldset>
+      <label class="angle-field">Receiver angle (degrees)
+        <input name="angle" type="number" min="0" max="360" step="any" value="0" required>
+      </label>
+      <p class="hint">Drag the marker on the ring to change the angle.</p>
+      <div class="actions">
+        <button type="submit" class="primary">Estimate rust</button>
+        <button type="button" id="random" class="ghost">Load a random dataset reading</button>
+      </div>
+      <p id="form-error" class="error" role="alert" hidden></p>
+    </form>
+
+    <figure class="ring-wrap">
+      <svg id="ring" viewBox="-200 -200 400 400" role="img" aria-label="Receiver ring around the sample, with the field pattern"></svg>
+      <figcaption id="ring-caption">Receivers sit every 3.64° around the sample. Solid lines show |E| around the ring at the estimated rust level; dashed lines show the rust-free sample.</figcaption>
+    </figure>
+
+    <aside class="result" aria-live="polite">
+      <div id="result-empty" class="empty">
+        <p>Enter a reading, or load one from the dataset, then choose <strong>Estimate rust</strong>.</p>
+      </div>
+      <div id="result" hidden>
+        <p class="result-label">Estimated rust</p>
+        <p class="big"><span id="r-value">0</span><span class="unit">%</span></p>
+        <div class="scale" aria-hidden="true">
+          <div class="scale-track"></div>
+          <div id="r-band" class="scale-band"></div>
+          <div id="r-mark" class="scale-mark"></div>
+          <div class="scale-ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+        <p id="r-range" class="range"></p>
+        <dl class="facts">
+          <div><dt>Typical error here</dt><dd id="r-err"></dd></div>
+          <div><dt>Matched setup</dt><dd id="r-group"></dd></div>
+          <div><dt>Closest dataset match</dt><dd id="r-near"></dd></div>
+        </dl>
+        <p id="r-warn" class="warn" hidden></p>
+        <div id="truth" class="truth" hidden></div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="wrap panel" id="trust">
+    <div class="panel-head">
+      <h2>How much to trust this estimate</h2>
+      <p>Every number below comes from held-out testing: the model was trained without 2%-wide bands of rust levels, then asked to predict them. Charts follow the setup your reading matched (<span id="trust-group">group A</span>).</p>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="charts">
+      <figure class="chart wide">
+        <figcaption><strong>Field strength vs rust at <span id="c1-angle">0°</span></strong>. Lines show the dataset average, shading the spread between files. Dashed lines are your reading; the vertical line is the estimate.</figcaption>
+        <div class="canvas-box"><canvas id="c-curve"></canvas></div>
+      </figure>
+      <figure class="chart">
+        <figcaption><strong>Predicted vs true rust</strong> on 1,500 held-out readings. Points on the diagonal are perfect.</figcaption>
+        <div class="canvas-box"><canvas id="c-scatter"></canvas></div>
+      </figure>
+      <figure class="chart">
+        <figcaption><strong>Average error by rust level</strong>, in rust % points. The highlighted bar holds your estimate.</figcaption>
+        <div class="canvas-box"><canvas id="c-bins"></canvas></div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap panel" id="verify">
+    <div class="panel-head">
+      <h2>Check against the dataset</h2>
+      <p>Pick any reading from the 10 recorded files. It fills in the form, so you can compare the estimate with the known rust level.</p>
+    </div>
+    <form id="pick" class="pick">
+      <label>File
+        <select name="file"></select>
+      </label>
+      <label>Rust level <output id="pick-rust-out">50.0%</output>
+        <input type="range" name="rust" min="0" max="100" step="0.1" value="50">
+      </label>
+      <label>Receiver <output id="pick-angle-out">0.0°</output>
+        <input type="range" name="angle_index" min="0" max="98" step="1" value="0">
+      </label>
+      <button type="submit" class="primary">Use this reading</button>
+    </form>
+    <div class="table-box">
+      <table id="history">
+        <caption>Readings checked this session</caption>
+        <thead><tr><th scope="col">File</th><th scope="col">Angle</th><th scope="col">True rust</th><th scope="col">Live estimate</th><th scope="col">Held-out estimate</th><th scope="col">Error (held-out)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="note">The live model has seen every dataset reading during training, so its estimate here is optimistic. The held-out estimate comes from the version of the model that never saw this rust level, which is how it will behave on a new sample.</p>
+  </section>
+
+  <section class="wrap panel method" id="method">
+    <div class="panel-head">
+      <h2>How the estimate is made</h2>
+      <p>The receivers record the complex field, a real and an imaginary part, in two directions. Rust changes the conductivity and shape of the metal surface, which changes how the incident wave scatters. The model learns that change from about a million simulated readings.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3>Turn the reading into features</h3>
+        <p>From the two complex fields the model builds magnitudes, phases and their relationship, plus the receiver position on the circle:</p>
+        <div class="math" data-tex="|E_x|=\sqrt{\Re(E_x)^2+\Im(E_x)^2},\quad \varphi_x=\operatorname{atan2}\big(\Im E_x,\ \Re E_x\big)"></div>
+        <div class="math" data-tex="\Delta\varphi=\arg\!\big(E_y\,\overline{E_x}\big),\qquad \rho=\frac{|E_x|}{|E_y|},\qquad (\cos\theta,\ \sin\theta)"></div>
+        <p>The angle goes in as a cosine and sine so that 359° and 1° sit next to each other.</p>
+      </li>
+      <li>
+        <h3>Recognise the setup</h3>
+        <p>The 10 files form two groups with different field patterns. Group A (files 1, 2, 3, 4, 6, 10) responds strongly to rust; group B (files 5, 7, 8, 9) changes by only about 2% from 0% to 100% rust. A classifier picks the group from the reading alone and was right on 99.99% of held-out readings.</p>
+      </li>
+      <li>
+        <h3>Compare with a rust-free sample</h3>
+        <p>Each reading is set against that group's field for clean metal at the same angle, so the model sees the change rust made rather than the raw value:</p>
+        <div class="math" data-tex="\Delta E = E(\theta) - E_0(\theta),\qquad \frac{E(\theta)}{E_0(\theta)} = \left|\frac{E}{E_0}\right| e^{\,i(\varphi-\varphi_0)}"></div>
+        <p>For angles between receivers, the reference field is interpolated around the ring.</p>
+      </li>
+      <li>
+        <h3>Predict with gradient-boosted trees</h3>
+        <p>An ensemble of decision trees is built one at a time, each correcting what the previous ones got wrong:</p>
+        <div class="math" data-tex="\hat r(\mathbf x)=\sum_{m=1}^{M}\eta\, f_m(\mathbf x),\qquad f_m=\arg\min_f \sum_i \big(r_i-\hat r_{m-1}(\mathbf x_i)-f(\mathbf x_i)\big)^2"></div>
+        <p>Each group has its own model, with 400 trees and a learning rate η of 0.1.</p>
+      </li>
+      <li>
+        <h3>Give a likely range</h3>
+        <p>Two more models are trained on the pinball loss to predict the 10th and 90th percentiles, which gives an 80% range around the estimate:</p>
+        <div class="math" data-tex="L_q(r,\hat r)=\max\!\big(q\,(r-\hat r),\ (q-1)\,(r-\hat r)\big),\qquad q\in\{0.1,\ 0.9\}"></div>
+        <p>In testing, the true rust level fell inside this range for <span id="m-coverage">74%</span> of held-out readings.</p>
+      </li>
+    </ol>
+    <div class="compare">
+      <h3>Compared with simpler approaches</h3>
+      <p>Average error on held-out rust levels, one reading at a time, in rust % points:</p>
+      <table>
+        <thead><tr><th scope="col">Method</th><th scope="col">Group A</th><th scope="col">Group B</th><th scope="col">All</th></tr></thead>
+        <tbody>
+          <tr><td>Always guess the average</td><td>25.0</td><td>25.0</td><td>25.0</td></tr>
+          <tr><td>Linear (ridge) regression</td><td>22.2</td><td>25.4</td><td>23.5</td></tr>
+          <tr><td>Nearest neighbours</td><td>6.1</td><td>13.5</td><td>9.0</td></tr>
+          <tr><td>Gradient boosting, one model</td><td>6.0</td><td>14.5</td><td>9.4</td></tr>
+          <tr class="ours"><td>This model: per-group, rust-free reference</td><td>5.4</td><td>13.1</td><td>8.5</td></tr>
+        </tbody>
+      </table>
+      <p>Using the full sweep of 99 receivers at once instead of one reading brings the average error down to 2.3 for group A and 9.2 for group B.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Dataset: 20 files (E<sub>x</sub>, E<sub>y</sub> × 10), 99 receiver angles, 999 rust levels from 0% to 100%. The 360° row and the duplicated 0.1% and 99.9% columns were removed.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
