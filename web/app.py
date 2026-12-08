@@ -44,9 +44,23 @@ def predict():
     ai = int(np.argmin(np.abs(((ANG - a + 180) % 360) - 180)))
     d2 = np.abs(F[:, ai, :, 0] - ex) ** 2 + np.abs(F[:, ai, :, 1] - ey) ** 2
     scale = np.sqrt((np.abs(F[:, ai]) ** 2).sum(-1).mean())
-    return jsonify(rust=p, low=float(o["low_80"][0]), high=float(o["high_80"][0]), group=GNAME[g], group_id=g,
+    dist = float(np.sqrt(d2.min()) / scale)
+    suspect = None
+    if dist >= 0.12:   # look for a single mistyped value: match the other three against every file at this angle
+        V = np.stack([EX[:, ai].real, EX[:, ai].imag, EY[:, ai].real, EY[:, ai].imag], -1)   # files, rust, 4
+        x = np.array([ex.real, ex.imag, ey.real, ey.imag]); names = ["Ex real", "Ex imaginary", "Ey real", "Ey imaginary"]
+        best = None
+        for c in range(4):
+            keep = [i for i in range(4) if i != c]
+            dd = np.sqrt(((V[..., keep] - x[keep]) ** 2).sum(-1)) / scale
+            k, j = np.unravel_index(dd.argmin(), dd.shape)
+            if best is None or dd[k, j] < best[0]: best = (float(dd[k, j]), c, int(k), int(j))
+        if best[0] < 0.01:
+            _, c, k, j = best
+            suspect = {"field": names[c], "entered": float(x[c]), "expected": float(V[k, j, c]), "file": k + 1, "rust": float(RUST[j]), "angle": float(ANG[ai])}
+    return jsonify(suspect=suspect, rust=p, low=float(o["low_80"][0]), high=float(o["high_80"][0]), group=GNAME[g], group_id=g,
                    files=st["files"], typical_error=st["bin_mae"][b], group_mae=st["mae"],
-                   distance=float(np.sqrt(d2.min()) / scale), nearest_rust=float(RUST[np.unravel_index(d2.argmin(), d2.shape)[1]]))
+                   distance=dist, nearest_rust=float(RUST[np.unravel_index(d2.argmin(), d2.shape)[1]]))
 
 @app.get("/api/curve")
 def curve():

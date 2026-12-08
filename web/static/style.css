@@ -94,6 +94,13 @@ button { font: 650 var(--step-0)/1 var(--sans); border-radius: 10px; padding: 0.
 .facts div { display: grid; gap: 0.1rem; }
 .facts dt { font-size: var(--step--1); color: var(--muted); }
 .facts dd { margin: 0; font-weight: 600; }
+.warn p + p { margin-top: 0.5rem; }
+.warn.alert { background: #FBE3DC; border: 1px solid var(--oxide); color: var(--ink); }
+#result.doubtful .big { color: #9AA6B1; text-decoration: line-through; text-decoration-thickness: 3px; }
+#result.doubtful .scale-band, #result.doubtful .range { opacity: 0.35; }
+#result.doubtful .warn { order: -1; }
+#result:not([hidden]) { display: flex; flex-direction: column; }
+#result.doubtful .warn { margin: 0 0 1rem; }
 .warn { margin-top: 1rem; background: var(--warn-bg); border-radius: 10px; padding: 0.75rem 0.85rem; font-size: var(--step--1); }
 .truth { margin-top: 1rem; border-top: 1px solid var(--rule); padding-top: 0.85rem; font-size: var(--step--1); display: grid; gap: 0.25rem; }
 .truth b { font-variant-numeric: tabular-nums; }

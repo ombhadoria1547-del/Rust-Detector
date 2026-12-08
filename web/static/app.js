@@ -99,13 +99,25 @@ function renderResult(r) {
   $("#r-mark").style.left = r.rust + "%";
   $("#r-band").style.left = r.low + "%"; $("#r-band").style.width = Math.max(r.high - r.low, 0.5) + "%";
   $("#r-range").textContent = `Likely between ${fmt(r.low, 0)}% and ${fmt(r.high, 0)}% (80% range)`;
-  $("#r-err").textContent = `± ${fmt(r.typical_error)} rust % points`;
+  $("#r-err").textContent = r.distance >= 0.25 ? "Not known for readings outside the dataset" : `± ${fmt(r.typical_error)} rust % points`;
   $("#r-group").textContent = `Group ${r.group} (files ${r.files.join(", ")})`;
-  $("#r-near").textContent = r.distance < 0.15 ? `Close to dataset readings near ${fmt(r.nearest_rust)}% rust` : `Far from every dataset reading (${fmt(r.distance * 100, 0)}% of a typical field away)`;
+  const doubtful = r.distance >= 0.25, unusual = r.distance >= 0.12 && !doubtful;
+  $("#result").classList.toggle("doubtful", doubtful);
+  $(".result-label").textContent = doubtful ? "No reliable estimate" : "Estimated rust";
+  $("#r-near").textContent = r.distance < 0.12 ? `Close to dataset readings near ${fmt(r.nearest_rust)}% rust` : `Far from every dataset reading (${fmt(r.distance * 100, 0)}% of a typical field away)`;
   const w = $("#r-warn"), msgs = [];
-  if (r.group_id === 1) msgs.push("Group B readings barely change with rust (about 2% from clean to fully rusted), so treat this estimate as rough.");
-  if (r.distance >= 0.15) msgs.push("This reading is unlike anything in the dataset, so the model is extrapolating. Check the values and the angle.");
-  w.textContent = msgs.join(" "); w.hidden = !msgs.length;
+  if (r.suspect) {
+    const s = r.suspect;
+    msgs.push(`<strong>Check ${s.field}.</strong> The other three values match file ${s.file} at ${fmt(s.rust)}% rust and ${fmt(s.angle)}°, where ${s.field} is ${s.expected.toPrecision(8)}. You entered ${s.entered.toPrecision(8)}.`);
+  } else if (doubtful) {
+    msgs.push("<strong>This reading doesn't match any recorded field at this angle.</strong> The number above is the model guessing outside its data, so don't rely on it. Check that each value is in the right box and that the angle is right.");
+  }
+  const { out } = readForm(), vals = [out.ex_re, out.ex_im, out.ey_re, out.ey_im], labels = ["Ex real", "Ex imaginary", "Ey real", "Ey imaginary"];
+  for (let i = 0; i < 4; i++) for (let k = i + 1; k < 4; k++) if (vals[i] === vals[k] && vals[i] !== 0) msgs.push(`${labels[i]} and ${labels[k]} have the same value, which usually means one was pasted twice.`);
+  if (unusual && !r.suspect) msgs.push("This reading is a little outside the dataset, so the estimate may be less accurate than the figures below suggest.");
+  if (r.group_id === 1 && !doubtful) msgs.push("Group B readings barely change with rust (about 2% from clean to fully rusted), so treat this estimate as rough.");
+  w.innerHTML = msgs.map((m) => `<p>${m}</p>`).join(""); w.hidden = !msgs.length;
+  w.classList.toggle("alert", doubtful);
   const t = $("#truth");
   if (state.truth) {
     const h = state.truth.heldout;
