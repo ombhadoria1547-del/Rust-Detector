@@ -27,5 +27,5 @@ class RustModelV2:
             m = g == grp; ex0 = interp_ref(self.ref_angles, self.refs[grp][0], angle[m]); ey0 = interp_ref(self.ref_angles, self.refs[grp][1], angle[m])
             Xn = norm_features(ex[m], ey[m], angle[m], ex0, ey0); M = self.models[grp]
             p, lo, hi = (np.clip(M[k].predict(Xn), 0, 100) for k in ("point", "q10", "q90"))
-            out["rust_pct"][m] = p; out["low_80"][m] = np.minimum(lo, hi); out["high_80"][m] = np.maximum(lo, hi)
+            out["rust_pct"][m] = p; out["low_80"][m] = np.minimum.reduce([lo, hi, p]); out["high_80"][m] = np.maximum.reduce([lo, hi, p])
         return out
