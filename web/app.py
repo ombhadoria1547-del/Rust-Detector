@@ -1,4 +1,4 @@
-"""Rust detector website. Run:  python web/app.py   then open http://localhost:5000"""
+"""Rust detector website. Run:  python web/app.py   then open http://127.0.0.1:5000"""
 import os, sys, numpy as np
 from flask import Flask, jsonify, request, send_from_directory
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT); os.chdir(ROOT)

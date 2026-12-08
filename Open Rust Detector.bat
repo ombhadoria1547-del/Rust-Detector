@@ -1,7 +1,7 @@
 @echo off
 rem Opens the Rust detector website. Starts the server first if it is not already running.
 cd /d "%~dp0"
-set URL=http://localhost:5000
+set URL=http://127.0.0.1:5000
 curl.exe -s -o nul %URL%/api/meta && goto open
 echo Starting the Rust detector server...
 start "Rust detector server" /min python web\app.py
