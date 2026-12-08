@@ -81,7 +81,7 @@
           <canvas id="scene" aria-hidden="true"></canvas>
           <svg id="ring" viewBox="-200 -200 400 400" role="img" aria-label="Iron sample with the receiver ring around it"></svg>
         </div>
-        <figcaption>The transmitter on the left sends a wave at the iron bar; the bar scatters it to 99 receivers on the ring. Lit receivers are in your sample. The outlines show field strength around the ring for the estimated rust (solid) and for clean iron (dashed).</figcaption>
+        <figcaption>The transmitter on the left sends a wave at the iron bar; the bar scatters it to 100 receivers placed evenly in a circle around it, each reading E<sub>x</sub> and E<sub>y</sub> in its own direction. Lit receivers are in your sample. The outlines show field strength around the ring for the estimated rust (solid) and for clean iron (dashed).</figcaption>
       </figure>
 
       <aside class="result" aria-live="polite">
@@ -210,7 +210,7 @@
   <section class="wrap panel" aria-labelledby="data-title">
       <div class="panel-head">
         <h2 id="data-title">Browse the recorded fields</h2>
-        <p>The 20 Excel files hold E<sub>x</sub> and E<sub>y</sub> for 10 setups at 99 receiver angles and every rust level from 0% to 100% in 0.1% steps. Pick a file, a rust level and a receiver.</p>
+        <p>The 20 Excel files hold E<sub>x</sub> and E<sub>y</sub> for 10 setups, read by 100 receivers in a circle around the sample (0° to 360°; the 360° receiver repeats 0°), at every rust level from 0% to 100% in 0.1% steps. Pick a file, a rust level and a receiver.</p>
       </div>
       <form class="pick explore" id="explore" onsubmit="return false">
         <label>File <select name="file"></select></label>
@@ -320,18 +320,20 @@
         <div><h3>Add more receivers</h3><p><strong>Save &amp; next reading</strong> keeps the reading and clears the boxes for the next receiver of the same sample. All saved readings are matched together. Five to ten receivers spread evenly around the ring give nearly all the benefit.</p></div>
         <div><h3>Check or fix a reading</h3><p>Click a saved reading to load it back, change it, and choose <strong>Update reading</strong>. The × removes it. A reading marked in red disagrees with the others or matches nothing recorded.</p></div>
         <div><h3>Finish a sample</h3><p><strong>Finish sample &amp; start the next</strong> stores the sample in History and clears the list, so readings from two samples never mix.</p></div>
+        <div><h3>One rust value per sample</h3><p>In the Excel files each rust column holds the readings of all 100 receivers, so a rust level is one value for the whole sample, seen from every direction. The detector works the same way: all receivers of a sample are matched to one rust level. It does not estimate a different rust for each direction.</p></div>
+        <div><h3>Receivers and angles</h3><p>The receivers sit about 3.64° apart (360° ÷ 99 gaps). The last one, at 360°, is the same direction as 0° and records the same field, so the dataset has 99 distinct directions. Any angle can be entered: between two receivers the recorded field is interpolated.</p></div>
         <div><h3>Limits</h3><p>The estimate can only be as good as the recorded data: readings outside the recorded fields get no reliable estimate, group B setups are imprecise, and a reading from another sample that is only 10–20% different in rust can't be spotted.</p></div>
       </div>
     </section>
     <section class="wrap panel help" aria-labelledby="about-title">
       <h2 id="about-title">About</h2>
-      <p class="about">The rust detector estimates how much of an iron sample has rusted from the electric field it scatters. It is built on 20 recorded field files: E<sub>x</sub> and E<sub>y</sub> for 10 setups, 99 receiver angles and 999 rust levels. The model matches your readings against every recorded sample at the same angles and averages the closest matches; the <a href="#how">How it works</a> tab shows each step.</p>
+      <p class="about">The rust detector estimates how much of an iron sample has rusted from the electric field it scatters. It is built on 20 recorded field files. For each of 10 setups, 100 receivers placed evenly in a circle around the sample record E<sub>x</sub> and E<sub>y</sub> in their own direction, at every rust level from 0% to 100%. The model matches your readings against every recorded sample at the same angles and averages the closest matches; the <a href="#how">How it works</a> tab shows each step.</p>
     </section>
   </div>
 </main>
 
 <footer class="wrap foot">
-  <p>Built on 20 recorded field files: 10 setups, 99 receiver angles, rust from 0% to 100% in 0.1% steps.</p>
+  <p>Built on 20 recorded field files: 10 setups, 100 receivers in a circle around the sample, rust from 0% to 100% in 0.1% steps.</p>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
