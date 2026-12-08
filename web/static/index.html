@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="/static/style.css?v=6">
+<link rel="stylesheet" href="/static/style.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -20,130 +20,141 @@
     <h1 class="wordmark">Rust detector</h1>
     <p class="lede">Send a wave at an iron sample, listen with the receivers around it, and read how much of the iron has rusted.</p>
   </div>
+  <nav class="wrap tabs" aria-label="Sections">
+    <a href="#detector" data-tab="detector">Detector</a>
+    <a href="#how" data-tab="how">How it works</a>
+    <a href="#physics" data-tab="physics">What's happening</a>
+    <a href="#data" data-tab="data">Data explorer</a>
+    <a href="#accuracy" data-tab="accuracy">Accuracy</a>
+    <a href="#history" data-tab="history">History</a>
+    <a href="#help" data-tab="help">Help &amp; about</a>
+  </nav>
 </header>
 
 <main>
+  <div class="tab" id="tab-detector" data-tab="detector">
   <section class="wrap bench" aria-label="Measurement and estimate">
-    <div class="reading">
-      <form id="reading" novalidate>
-        <h2>Readings of your sample</h2>
-        <p class="hint lead-hint">Each receiver gives its own E<sub>x</sub> and E<sub>y</sub>. Enter one receiver at a time. All saved readings of the sample are matched together into one estimate; more receivers give a more precise answer.</p>
-        <h3 id="edit-title" class="edit-title">Current reading</h3>
-        <fieldset>
-          <legend><span class="swatch sx"></span><span>E<sub>x</sub> field</span></legend>
-          <label>Real <input name="ex_re" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ex_re"></small></label>
-          <label>Imaginary <input name="ex_im" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ex_im"></small></label>
-        </fieldset>
-        <fieldset>
-          <legend><span class="swatch sy"></span><span>E<sub>y</sub> field</span></legend>
-          <label>Real <input name="ey_re" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ey_re"></small></label>
-          <label>Imaginary <input name="ey_im" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ey_im"></small></label>
-        </fieldset>
-        <label class="angle-field">Receiver angle (degrees)
-          <input name="angle" inputmode="decimal" autocomplete="off" value="0"><small class="field-msg" id="m-angle"></small>
-        </label>
-        <p class="hint">Drag the marker on the ring to change the angle; the estimate follows. You can paste a whole row (angle, Ex real, Ex imaginary, Ey real, Ey imaginary) or a value like 0.12−0.34i into any box.</p>
-        <div class="actions two">
-          <button type="submit" id="estimate" class="primary">Estimate rust</button>
-          <button type="button" id="save" class="ghost">Save &amp; next reading</button>
+      <div class="reading">
+        <form id="reading" novalidate>
+          <h2>Readings of your sample</h2>
+          <p class="hint lead-hint">Each receiver gives its own E<sub>x</sub> and E<sub>y</sub>. Enter one receiver at a time. All saved readings of the sample are matched together into one estimate; more receivers give a more precise answer.</p>
+          <h3 id="edit-title" class="edit-title">Current reading</h3>
+          <fieldset>
+            <legend><span class="swatch sx"></span><span>E<sub>x</sub> field</span></legend>
+            <label>Real <input name="ex_re" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ex_re"></small></label>
+            <label>Imaginary <input name="ex_im" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ex_im"></small></label>
+          </fieldset>
+          <fieldset>
+            <legend><span class="swatch sy"></span><span>E<sub>y</sub> field</span></legend>
+            <label>Real <input name="ey_re" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ey_re"></small></label>
+            <label>Imaginary <input name="ey_im" inputmode="decimal" autocomplete="off" spellcheck="false"><small class="field-msg" id="m-ey_im"></small></label>
+          </fieldset>
+          <label class="angle-field">Receiver angle (degrees)
+            <input name="angle" inputmode="decimal" autocomplete="off" value="0"><small class="field-msg" id="m-angle"></small>
+          </label>
+          <p class="hint">Drag the marker on the ring to change the angle; the estimate follows. You can paste a whole row (angle, Ex real, Ex imaginary, Ey real, Ey imaginary) or a value like 0.12−0.34i into any box.</p>
+          <div class="actions two">
+            <button type="submit" id="estimate" class="primary">Estimate rust</button>
+            <button type="button" id="save" class="ghost">Save &amp; next reading</button>
+          </div>
+          <button type="button" id="cancel-edit" class="link" hidden>Stop editing, keep the saved values</button>
+          <p id="form-error" class="error" role="alert" hidden></p>
+          <p id="notice" class="notice" role="status" hidden></p>
+        </form>
+        <div class="list-box">
+          <div class="list-head"><h3 id="list-title">No saved readings</h3></div>
+          <ol id="list" class="list"></ol>
+          <p id="list-empty" class="hint">Saved readings appear here. Click one to load it back for checking or editing. <button type="button" id="example" class="link">Load an example sample</button></p>
+          <div class="sample-actions" id="sample-actions" hidden>
+            <button type="button" id="finish" class="ghost">Finish sample &amp; start the next</button>
+            <button type="button" id="clear" class="link">Discard this sample</button>
+          </div>
         </div>
-        <button type="button" id="cancel-edit" class="link" hidden>Stop editing, keep the saved values</button>
-        <p id="form-error" class="error" role="alert" hidden></p>
-        <p id="notice" class="notice" role="status" hidden></p>
-      </form>
-      <div class="list-box">
-        <div class="list-head"><h3 id="list-title">No saved readings</h3></div>
-        <ol id="list" class="list"></ol>
-        <p id="list-empty" class="hint">Saved readings appear here. Click one to load it back for checking or editing. <button type="button" id="example" class="link">Load an example sample</button></p>
-        <div class="sample-actions" id="sample-actions" hidden>
-          <button type="button" id="finish" class="ghost">Finish sample &amp; start the next</button>
-          <button type="button" id="clear" class="link">Discard this sample</button>
+        <div class="list-box" id="past-box" hidden>
+          <div class="list-head"><h3>Past samples</h3><button type="button" id="past-clear" class="link">Clear history</button></div>
+          <ol id="past" class="list past"></ol>
         </div>
       </div>
-      <div class="list-box" id="past-box" hidden>
-        <div class="list-head"><h3>Past samples</h3><button type="button" id="past-clear" class="link">Clear history</button></div>
-        <ol id="past" class="list past"></ol>
-      </div>
-    </div>
 
-    <figure class="ring-wrap">
-      <div class="stage">
-        <canvas id="scene" aria-hidden="true"></canvas>
-        <svg id="ring" viewBox="-200 -200 400 400" role="img" aria-label="Iron sample with the receiver ring around it"></svg>
-      </div>
-      <figcaption>The transmitter on the left sends a wave at the iron bar; the bar scatters it to 99 receivers on the ring. Lit receivers are in your sample. The outlines show field strength around the ring for the estimated rust (solid) and for clean iron (dashed).</figcaption>
-    </figure>
-
-    <aside class="result" aria-live="polite">
-      <div id="result-empty" class="empty"><p>Type a reading and choose <strong>Estimate rust</strong>. Use <strong>Save &amp; next reading</strong> to add more receivers of the same sample.</p></div>
-      <div id="result" hidden>
-        <p class="result-label"><span id="r-label">Estimated rust</span> <span id="busy" class="busy" hidden>Updating</span></p>
-        <p class="big"><span id="r-value">0</span><span class="unit">%</span></p>
-        <div class="scale" aria-hidden="true">
-          <div class="scale-track"></div><div id="r-band" class="scale-band"></div><div id="r-mark" class="scale-mark"></div>
-          <div class="scale-ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+      <figure class="ring-wrap">
+        <div class="stage">
+          <canvas id="scene" aria-hidden="true"></canvas>
+          <svg id="ring" viewBox="-200 -200 400 400" role="img" aria-label="Iron sample with the receiver ring around it"></svg>
         </div>
-        <p id="r-range" class="range"></p>
-        <dl class="facts">
-          <div><dt>Based on</dt><dd id="r-n"></dd></div>
-          <div><dt>Typical error for this many readings</dt><dd id="r-err"></dd></div>
-          <div><dt>Matched setup</dt><dd id="r-group"></dd></div>
-        </dl>
-        <div id="r-warn" class="warn" hidden></div>
-        <div id="truth" class="truth" hidden></div>
+        <figcaption>The transmitter on the left sends a wave at the iron bar; the bar scatters it to 99 receivers on the ring. Lit receivers are in your sample. The outlines show field strength around the ring for the estimated rust (solid) and for clean iron (dashed).</figcaption>
+      </figure>
+
+      <aside class="result" aria-live="polite">
+        <div id="result-empty" class="empty"><p>Type a reading and choose <strong>Estimate rust</strong>. Use <strong>Save &amp; next reading</strong> to add more receivers of the same sample.</p></div>
+        <div id="result" hidden>
+          <p class="result-label"><span id="r-label">Estimated rust</span> <span id="busy" class="busy" hidden>Updating</span></p>
+          <p class="big"><span id="r-value">0</span><span class="unit">%</span></p>
+          <div class="scale" aria-hidden="true">
+            <div class="scale-track"></div><div id="r-band" class="scale-band"></div><div id="r-mark" class="scale-mark"></div>
+            <div class="scale-ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+          </div>
+          <p id="r-range" class="range"></p>
+          <dl class="facts">
+            <div><dt>Based on</dt><dd id="r-n"></dd></div>
+            <div><dt>Typical error for this many readings</dt><dd id="r-err"></dd></div>
+            <div><dt>Matched setup</dt><dd id="r-group"></dd></div>
+          </dl>
+          <div id="r-warn" class="warn" hidden></div>
+          <div id="truth" class="truth" hidden></div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="wrap panel" id="trust">
+      <div class="panel-head">
+        <h2>How much to trust this estimate</h2>
+        <p>The figures below come from held-out testing on new samples: the sample's own file and every rust level within 1% of the true value were hidden from the model before it answered. They follow the setup your readings matched (<span id="trust-group">group A</span>) and the number of readings you gave.</p>
       </div>
-    </aside>
-  </section>
+      <div class="stats" id="stats"></div>
+      <div class="charts">
+        <figure class="chart">
+          <figcaption><strong>One answer for the whole sample.</strong> Dots are what each reading would give on its own; the line is the combined estimate from all of them together.<span id="consist-note"></span></figcaption>
+          <div class="canvas-box"><canvas id="c-consist"></canvas></div>
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>Error falls as you add receivers.</strong> Average held-out error for each setup; the ring marks how many readings you gave.</figcaption>
+          <div class="canvas-box"><canvas id="c-n"></canvas></div>
+        </figure>
+        <figure class="chart wide">
+          <figcaption><strong>Field strength vs rust at <span id="c1-angle">0°</span></strong> (your first reading). Lines are the dataset average, shading the spread between files. Dashed lines are your reading; the vertical line is the estimate.</figcaption>
+          <div class="canvas-box"><canvas id="c-curve"></canvas></div>
+        </figure>
+      </div>
+    </section>
 
-  <section class="wrap panel" id="trust">
-    <div class="panel-head">
-      <h2>How much to trust this estimate</h2>
-      <p>The figures below come from held-out testing on new samples: the sample's own file and every rust level within 1% of the true value were hidden from the model before it answered. They follow the setup your readings matched (<span id="trust-group">group A</span>) and the number of readings you gave.</p>
-    </div>
-    <div class="stats" id="stats"></div>
-    <div class="charts">
-      <figure class="chart">
-        <figcaption><strong>One answer for the whole sample.</strong> Dots are what each reading would give on its own; the line is the combined estimate from all of them together.<span id="consist-note"></span></figcaption>
-        <div class="canvas-box"><canvas id="c-consist"></canvas></div>
-      </figure>
-      <figure class="chart">
-        <figcaption><strong>Error falls as you add receivers.</strong> Average held-out error for each setup; the ring marks how many readings you gave.</figcaption>
-        <div class="canvas-box"><canvas id="c-n"></canvas></div>
-      </figure>
-      <figure class="chart wide">
-        <figcaption><strong>Field strength vs rust at <span id="c1-angle">0°</span></strong> (your first reading). Lines are the dataset average, shading the spread between files. Dashed lines are your reading; the vertical line is the estimate.</figcaption>
-        <div class="canvas-box"><canvas id="c-curve"></canvas></div>
-      </figure>
-    </div>
-  </section>
-
-  <section class="wrap panel" id="verify">
-    <div class="panel-head">
-      <h2>Check against the dataset</h2>
-      <p>Load a recorded sample with as many receivers as you like. You get two answers: the live estimate, and a held-out estimate made with that file and the nearby rust levels hidden, which is how the site will do on a sample it has never seen.</p>
-    </div>
-    <form id="pick" class="pick">
-      <label>File <select name="file"></select></label>
-      <label>Rust level <output id="pick-rust-out">50.0%</output>
-        <input type="range" name="rust" min="0" max="100" step="0.1" value="50">
-      </label>
-      <label>Receivers
-        <select name="n"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option><option>25</option><option value="99">All 99</option></select>
-      </label>
-      <button type="submit" class="primary">Load this sample</button>
-    </form>
-    <div class="table-box">
-      <table id="history">
-        <caption>Dataset checks this session</caption>
-        <thead><tr><th scope="col">File</th><th scope="col">Receivers</th><th scope="col">True rust</th><th scope="col">Live estimate</th><th scope="col">Held-out estimate</th><th scope="col">Held-out error</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>
-
+  </div>
+  <div class="tab" id="tab-how" data-tab="how" hidden>
+  <section class="wrap panel" aria-labelledby="how-title">
+      <div class="panel-head">
+        <h2 id="how-title">Watch one estimate being made</h2>
+        <p id="how-source">This walk-through uses the readings of your current sample. With no sample entered it uses a test sample from file 1 at 47.3% rust.</p>
+      </div>
+      <ol class="walk" id="walk">
+        <li data-step="0"><button type="button"><b>Readings</b><span>Each receiver gives four numbers</span></button></li>
+        <li data-step="1"><button type="button"><b>Compare</b><span>Mismatch with every recorded sample</span></button></li>
+        <li data-step="2"><button type="button"><b>Combine</b><span>Add receivers one by one</span></button></li>
+        <li data-step="3"><button type="button"><b>Estimate</b><span>Average the best matches</span></button></li>
+      </ol>
+      <div class="walk-body">
+        <div class="walk-text" id="walk-text" aria-live="polite"></div>
+        <div class="walk-viz">
+          <div class="walk-table" id="walk-table"></div>
+          <div class="canvas-box" id="walk-chart-box"><canvas id="c-walk"></canvas></div>
+          <div class="walk-controls" id="walk-controls">
+            <label>Receivers used <output id="walk-m-out">1</output><input type="range" id="walk-m" min="1" max="1" step="1" value="1"></label>
+            <button type="button" class="ghost" id="walk-play">Play</button>
+          </div>
+        </div>
+      </div>
+    </section>
   <section class="wrap panel method" id="method">
     <div class="panel-head">
-      <h2>How the estimate is made</h2>
+      <h2>The maths, step by step</h2>
       <p>Rust changes the conductivity and shape of the metal surface, so it changes how the incident wave scatters. For every receiver angle the dataset records the field E<sub>x</sub>, E<sub>y</sub> at every rust level from 0% to 100%: a map from rust to field. The estimate inverts that map.</p>
     </div>
     <ol class="steps">
@@ -174,6 +185,149 @@
       </li>
     </ol>
   </section>
+  </div>
+  <div class="tab" id="tab-physics" data-tab="physics" hidden>
+  <section class="wrap panel physics" aria-labelledby="phys-title">
+      <div class="phys-stage"><canvas id="phys-scene" aria-label="Wave scattering from the iron bar at the chosen rust level" role="img"></canvas></div>
+      <div class="phys-side">
+        <h2 id="phys-title">What happens to the wave</h2>
+        <label class="phys-slider">Rust on the bar <output id="phys-out">0%</output><input type="range" id="phys-rust" min="0" max="100" step="0.5" value="0"></label>
+        <p class="hint">Drag to rust the bar. The outlines show the average recorded field strength around the ring for the files in group A: solid at this rust level, dashed for clean iron.</p>
+        <ol class="phys-steps">
+          <li><h3>The wave arrives</h3><p>The transmitter sends an electromagnetic wave at the bar. Its electric field pushes the free electrons in the iron back and forth.</p></li>
+          <li><h3>The iron sends it back out</h3><p>Those moving electrons are currents on the metal surface, and the currents radiate a new wave in every direction: the scattered field. Clean iron conducts well, so the currents are strong.</p></li>
+          <li><h3>Rust changes the surface</h3><p>Rust is iron oxide, a poor conductor that absorbs part of the wave. As it spreads, the surface currents weaken and shift, so the scattered wave changes in strength and in timing (phase) differently at each direction.</p></li>
+          <li><h3>The receivers record it</h3><p>Each receiver measures the field in two directions, E<sub>x</sub> and E<sub>y</sub>. Each is a complex number: the real and imaginary parts together hold the strength and the phase. Comparing these with the recorded fields gives the rust level.</p></li>
+        </ol>
+      </div>
+      <figure class="chart wide phys-chart">
+        <figcaption><strong>Field at one receiver as the bar rusts.</strong> The average strength at <span id="phys-angle-text">0°</span> for the group A files; the vertical line is the slider. <label class="inline">Receiver angle <input type="range" id="phys-angle" min="0" max="356.4" step="3.6364" value="0"></label></figcaption>
+        <div class="canvas-box"><canvas id="c-phys"></canvas></div>
+      </figure>
+    </section>
+  </div>
+  <div class="tab" id="tab-data" data-tab="data" hidden>
+  <section class="wrap panel" aria-labelledby="data-title">
+      <div class="panel-head">
+        <h2 id="data-title">Browse the recorded fields</h2>
+        <p>The 20 Excel files hold E<sub>x</sub> and E<sub>y</sub> for 10 setups at 99 receiver angles and every rust level from 0% to 100% in 0.1% steps. Pick a file, a rust level and a receiver.</p>
+      </div>
+      <form class="pick explore" id="explore" onsubmit="return false">
+        <label>File <select name="file"></select></label>
+        <label>Rust level <output id="ex-rust-out">50.0%</output><input type="range" name="rust" min="0" max="100" step="0.1" value="50"></label>
+        <label>Receiver angle <output id="ex-angle-out">0.0°</output><input type="range" name="angle" min="0" max="98" step="1" value="0"></label>
+        <label>Show <select name="view"><option value="mag">Strength |E|</option><option value="phase">Phase (degrees)</option><option value="re">Real part</option><option value="im">Imaginary part</option></select></label>
+      </form>
+      <div class="explore-row">
+        <dl class="facts readout" id="ex-readout"></dl>
+        <div class="explore-actions">
+          <button type="button" class="ghost" id="ex-copy">Copy this row</button>
+          <button type="button" class="primary" id="ex-send">Use in the detector</button>
+          <p class="hint" id="ex-copied" role="status"></p>
+        </div>
+      </div>
+      <div class="charts">
+        <figure class="chart">
+          <figcaption><strong>Around the ring.</strong> The field at every receiver for this file and rust level (solid) and for the same file with clean iron (dashed). The dot marks the chosen receiver.</figcaption>
+          <div class="canvas-box"><canvas id="c-ring"></canvas></div>
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>As the iron rusts.</strong> The field at the chosen receiver across every rust level. The vertical line marks the chosen rust level.</figcaption>
+          <div class="canvas-box"><canvas id="c-rustline"></canvas></div>
+        </figure>
+      </div>
+    </section>
+  </div>
+  <div class="tab" id="tab-accuracy" data-tab="accuracy" hidden>
+  <section class="wrap panel" aria-labelledby="acc-title">
+      <div class="panel-head">
+        <h2 id="acc-title">How accurate is it?</h2>
+        <p>Every figure here is held-out: each test sample was answered with its own file and every rust level within 1% of its true value hidden, so the model never saw anything close to it. This is how the site does on a new sample.</p>
+      </div>
+      <div class="stats" id="acc-stats"></div>
+      <div class="seg" role="group" aria-label="Number of receivers in the test">
+        <button type="button" data-n="1" aria-pressed="true">1 receiver</button><button type="button" data-n="3" aria-pressed="false">3 receivers</button><button type="button" data-n="5" aria-pressed="false">5 receivers</button><button type="button" data-n="99" aria-pressed="false">All 99</button>
+      </div>
+      <div class="charts">
+        <figure class="chart">
+          <figcaption><strong>Estimate against true rust.</strong> Each dot is one held-out test sample. Dots on the diagonal are exact.</figcaption>
+          <div class="canvas-box"><canvas id="c-acc-scatter"></canvas></div>
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>Error at each rust level.</strong> Average error in 10% bands of true rust.</figcaption>
+          <div class="canvas-box"><canvas id="c-acc-bins"></canvas></div>
+        </figure>
+        <figure class="chart wide">
+          <figcaption><strong>Error falls as you add receivers.</strong> Average held-out error from the calibration run (400 test samples per point).</figcaption>
+          <div class="canvas-box"><canvas id="c-acc-n"></canvas></div>
+        </figure>
+      </div>
+      <div class="note-grid">
+        <div><h3>Group A: files 1, 2, 3, 4, 6, 10</h3><p>The field changes clearly with rust. One receiver gives about ±5 points; five spread-out receivers about ±3.</p></div>
+        <div><h3>Group B: files 5, 7, 8, 9</h3><p>The field changes by only 2–3% from clean to fully rusted, so even many receivers leave about ±9–10 points. Treat these estimates as rough.</p></div>
+        <div><h3>The likely range</h3><p>The range shown with each estimate is built so that about 80% of new samples fall inside it.</p></div>
+      </div>
+    </section>
+  <section class="wrap panel" id="verify">
+    <div class="panel-head">
+      <h2>Check against the dataset</h2>
+      <p>Load a recorded sample with as many receivers as you like. You get two answers: the live estimate, and a held-out estimate made with that file and the nearby rust levels hidden, which is how the site will do on a sample it has never seen.</p>
+    </div>
+    <form id="pick" class="pick">
+      <label>File <select name="file"></select></label>
+      <label>Rust level <output id="pick-rust-out">50.0%</output>
+        <input type="range" name="rust" min="0" max="100" step="0.1" value="50">
+      </label>
+      <label>Receivers
+        <select name="n"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option><option>25</option><option value="99">All 99</option></select>
+      </label>
+      <button type="submit" class="primary">Load this sample</button>
+    </form>
+    <div class="table-box">
+      <table id="history">
+        <caption>Dataset checks this session</caption>
+        <thead><tr><th scope="col">File</th><th scope="col">Receivers</th><th scope="col">True rust</th><th scope="col">Live estimate</th><th scope="col">Held-out estimate</th><th scope="col">Held-out error</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  </div>
+  <div class="tab" id="tab-history" data-tab="history" hidden>
+  <section class="wrap panel" aria-labelledby="hist-title">
+      <div class="panel-head hist-head">
+        <h2 id="hist-title">Past samples</h2>
+        <p>Samples you finish in the detector are kept in this browser. Open one to check or edit its readings, or export them.</p>
+        <div class="hist-actions">
+          <button type="button" class="ghost" id="hist-csv">Download CSV</button>
+          <button type="button" class="ghost" id="hist-print">Print or save as PDF</button>
+          <button type="button" class="link" id="hist-clear">Clear history</button>
+        </div>
+      </div>
+      <p id="hist-empty" class="empty-big">No finished samples yet. In the detector, save the readings of a sample and choose <strong>Finish sample &amp; start the next</strong>.</p>
+      <div class="table-box"><table id="hist-table" hidden>
+        <thead><tr><th scope="col">Finished</th><th scope="col">Readings</th><th scope="col">Estimate</th><th scope="col">Likely range</th><th scope="col">Setup</th><th scope="col">Dataset</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+  </div>
+  <div class="tab" id="tab-help" data-tab="help" hidden>
+  <section class="wrap panel help" aria-labelledby="help-title">
+      <h2 id="help-title">Using the detector</h2>
+      <div class="help-grid">
+        <div><h3>Enter a reading</h3><p>Type the real and imaginary parts of E<sub>x</sub> and E<sub>y</sub> and the receiver angle, or drag the marker on the ring. Choose <strong>Estimate rust</strong> to see the answer without saving.</p></div>
+        <div><h3>Paste instead of typing</h3><p>Paste a row from Excel into any box: five values (angle, E<sub>x</sub> real, E<sub>x</sub> imaginary, E<sub>y</sub> real, E<sub>y</sub> imaginary) or just the four field values. A complex value like 0.12−0.34i pasted into a Real box fills both parts. Commas as decimals, the − sign and E-notation (1.2E-05) all work.</p></div>
+        <div><h3>Add more receivers</h3><p><strong>Save &amp; next reading</strong> keeps the reading and clears the boxes for the next receiver of the same sample. All saved readings are matched together. Five to ten receivers spread evenly around the ring give nearly all the benefit.</p></div>
+        <div><h3>Check or fix a reading</h3><p>Click a saved reading to load it back, change it, and choose <strong>Update reading</strong>. The × removes it. A reading marked in red disagrees with the others or matches nothing recorded.</p></div>
+        <div><h3>Finish a sample</h3><p><strong>Finish sample &amp; start the next</strong> stores the sample in History and clears the list, so readings from two samples never mix.</p></div>
+        <div><h3>Limits</h3><p>The estimate can only be as good as the recorded data: readings outside the recorded fields get no reliable estimate, group B setups are imprecise, and a reading from another sample that is only 10–20% different in rust can't be spotted.</p></div>
+      </div>
+    </section>
+    <section class="wrap panel help" aria-labelledby="about-title">
+      <h2 id="about-title">About</h2>
+      <p class="about">The rust detector estimates how much of an iron sample has rusted from the electric field it scatters. It is built on 20 recorded field files: E<sub>x</sub> and E<sub>y</sub> for 10 setups, 99 receiver angles and 999 rust levels. The model matches your readings against every recorded sample at the same angles and averages the closest matches; the <a href="#how">How it works</a> tab shows each step.</p>
+    </section>
+  </div>
 </main>
 
 <footer class="wrap foot">
@@ -182,6 +336,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=7"></script>
+<script src="/static/tabs.js?v=7"></script>
 </body>
 </html>

@@ -106,7 +106,7 @@ function setRust(r) {
   r = Math.max(0, Math.min(100, r ?? 0)); state.sceneRust = r;
   ring.oxide.setAttribute("opacity", (0.08 + 0.85 * r / 100).toFixed(3));
   ring.pits.forEach(([at, c]) => c.setAttribute("opacity", r > at ? 0.85 : 0));
-  if (reduced) drawScene(0);
+  if (reduced) drawScene();
 }
 function drawPattern(p) {
   state.pattern = p;
@@ -129,72 +129,87 @@ svg.addEventListener("keydown", (e) => {
 });
 
 /* ---------- live scene: incident wave from the transmitter, scattered wave from the bar ---------- */
-const canvas = $("#scene"), ctx = canvas.getContext("2d");
-const TX = -192, SPACING = 26, SPEED = 34;   // px per second in ring units
-let sceneScale = 1, sceneVisible = true, lastT = 0, phase = 0;
-function sizeScene() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth || 400;
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(w * dpr); sceneScale = w * dpr / 400;
-  if (reduced) drawScene(0);
-}
+/* makeScene draws on one canvas in ring units (-200..200). opts: rust() 0-100, pattern() {angle, norm} or null,
+   lit() receiver indices to glow, full: also draw the ring, transmitter, bar and field outlines (used where there is no SVG on top) */
+const TX = -192, SPACING = 26, SPEED = 34;
 function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`; }
 function mix(h1, h2, t) { const a = parseInt(h1.slice(1), 16), b = parseInt(h2.slice(1), 16); const c = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); return "#" + ((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, "0"); }
-function patternAt(deg) {
-  const p = state.pattern; if (!p) return 1;
-  const i = Math.round((((deg % 360) + 360) % 360) / (360 / p.angle.length)) % p.angle.length;
-  return p.norm[i];
-}
-function drawScene(dt) {
-  phase = (phase + dt * SPEED) % SPACING;
-  const rust = state.sceneRust / 100;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(sceneScale, 0, 0, sceneScale, canvas.width / 2, canvas.height / 2);
-  ctx.lineCap = "round";
-  // incident wavefronts: arcs spreading from the transmitter towards the bar
-  const reach = -BAR.w / 2 - TX;
-  for (let r = phase; r < reach; r += SPACING) {
-    const a = 0.18 + 0.5 * (r / reach);
-    ctx.strokeStyle = rgba(C.ink, 0.35 * Math.sin(Math.PI * Math.min(1, r / reach)) + 0.08);
-    ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(TX, 0, r, -a * 0.45, a * 0.45); ctx.stroke();
-  }
-  // scattered wavefronts: rings leaving the bar, brightness shaped by the field pattern, weaker and redder as rust rises
-  const col = mix(C.fx, C.oxideHi, rust), strength = 1 - 0.55 * rust, SEG = 48;
-  for (let r = BAR.w / 2 + phase; r < 205; r += SPACING) {
-    const fade = 1 - (r - BAR.w / 2) / (205 - BAR.w / 2);
-    for (let s = 0; s < SEG; s++) {
-      const d0 = s * 360 / SEG, d1 = (s + 1) * 360 / SEG;
-      const k = patternAt((d0 + d1) / 2);
-      ctx.strokeStyle = rgba(col, 0.55 * fade * strength * (0.25 + 0.75 * k));
-      ctx.lineWidth = 1 + 1.6 * k * fade;
-      ctx.beginPath(); ctx.arc(0, 0, r, -d1 * Math.PI / 180, -d0 * Math.PI / 180); ctx.stroke();
+const PITS = (() => { const rnd = rand(7), out = []; for (let i = 0; i < 46; i++) out.push({ at: rnd() * 100, x: (rnd() - 0.5) * BAR.w, y: (rnd() - 0.5) * BAR.h, r: 0.8 + rnd() * 2.6, dark: rnd() < 0.5 }); return out; })();
+const scenes = [];
+function makeScene(canvas, opts) {
+  const ctx = canvas.getContext("2d"), sc = { canvas, opts, scale: 1, visible: true, phase: SPACING / 2 };
+  sc.size = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth; if (!w) return;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(w * dpr); sc.scale = w * dpr / 400; sc.draw(0);
+  };
+  const patternAt = (deg) => { const p = opts.pattern(); if (!p || !p.norm) return 1; const i = Math.round((((deg % 360) + 360) % 360) / (360 / p.angle.length)) % p.angle.length; return p.norm[i]; };
+  function statics(rust) {
+    ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, R, 0, 2 * Math.PI); ctx.stroke();
+    for (let i = 0; i < 99; i++) { const [x, y] = pt(i * 360 / 99, R); ctx.fillStyle = "#3B4853"; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 2 * Math.PI); ctx.fill(); }
+    const p = opts.pattern();
+    if (p && p.ex) {
+      const max = Math.max(...p.ex, ...p.ey, ...p.ex0, ...p.ey0);
+      const line = (vals, col, dash, w) => { ctx.strokeStyle = col; ctx.setLineDash(dash); ctx.lineWidth = w; ctx.beginPath(); vals.forEach((v, i) => { const [x, y] = pt(p.angle[i], 48 + 98 * v / max); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); };
+      line(p.ex0, rgba(C.fx, 0.5), [4, 4], 1.1); line(p.ey0, rgba(C.fy, 0.5), [4, 4], 1.1); line(p.ex, C.fx, [], 2); line(p.ey, C.fy, [], 2);
     }
-    // receivers light up as the wave passes them
-    const near = 1 - Math.abs(r - R) / 9;
-    if (near > 0) {
-      const lit = new Set(state.readings.map((x) => recv(x.angle))); lit.add(recv(state.angle));
-      for (const i of lit) {
+    ctx.fillStyle = C.oxideHi; ctx.fillRect(TX - 6, -9, 7, 18); ctx.beginPath(); ctx.moveTo(TX + 1, -5); ctx.lineTo(TX + 7, 0); ctx.lineTo(TX + 1, 5); ctx.fill();
+    const g = ctx.createLinearGradient(0, -BAR.h / 2, 0, BAR.h / 2); g.addColorStop(0, "#B9C3CB"); g.addColorStop(0.5, "#7E8A95"); g.addColorStop(1, "#5B6670");
+    ctx.save(); ctx.beginPath(); ctx.roundRect(-BAR.w / 2, -BAR.h / 2, BAR.w, BAR.h, 4); ctx.clip();
+    ctx.fillStyle = g; ctx.fillRect(-BAR.w / 2, -BAR.h / 2, BAR.w, BAR.h);
+    ctx.fillStyle = rgba("#9A4220", 0.08 + 0.85 * rust); ctx.fillRect(-BAR.w / 2, -BAR.h / 2, BAR.w, BAR.h);
+    for (const q of PITS) if (rust * 100 > q.at) { ctx.fillStyle = q.dark ? "rgba(58,26,13,.85)" : "rgba(217,119,63,.85)"; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill(); }
+    ctx.restore();
+  }
+  sc.draw = (dt) => {
+    sc.phase = (sc.phase + dt * SPEED) % SPACING;
+    const rust = opts.rust() / 100, phase = sc.phase;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(sc.scale, 0, 0, sc.scale, canvas.width / 2, canvas.height / 2);
+    ctx.lineCap = "round";
+    if (opts.full) statics(rust);
+    const reach = -BAR.w / 2 - TX;
+    for (let r = phase; r < reach; r += SPACING) {
+      const a = 0.18 + 0.5 * (r / reach);
+      ctx.strokeStyle = rgba(C.ink, 0.35 * Math.sin(Math.PI * Math.min(1, r / reach)) + 0.08);
+      ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(TX, 0, r, -a * 0.45, a * 0.45); ctx.stroke();
+    }
+    const col = mix(C.fx, C.oxideHi, rust), strength = 1 - 0.55 * rust, SEG = 48, lit = opts.lit();
+    for (let r = BAR.w / 2 + phase; r < 205; r += SPACING) {
+      const fade = 1 - (r - BAR.w / 2) / (205 - BAR.w / 2);
+      for (let s = 0; s < SEG; s++) {
+        const d0 = s * 360 / SEG, d1 = (s + 1) * 360 / SEG, k = patternAt((d0 + d1) / 2);
+        ctx.strokeStyle = rgba(col, 0.55 * fade * strength * (0.25 + 0.75 * k)); ctx.lineWidth = 1 + 1.6 * k * fade;
+        ctx.beginPath(); ctx.arc(0, 0, r, -d1 * Math.PI / 180, -d0 * Math.PI / 180); ctx.stroke();
+      }
+      const near = 1 - Math.abs(r - R) / 9;
+      if (near > 0) for (const i of lit) {
         const [x, y] = pt(i * 360 / 99, R), g = ctx.createRadialGradient(x, y, 0, x, y, 14);
         g.addColorStop(0, rgba(C.fx, 0.75 * near)); g.addColorStop(1, rgba(C.fx, 0));
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.fill();
       }
     }
-  }
-  // warm glow around the bar that grows with rust
-  const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 70);
-  g.addColorStop(0, rgba(C.oxideHi, 0.05 + 0.22 * rust)); g.addColorStop(1, rgba(C.oxideHi, 0));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 70, 0, 2 * Math.PI); ctx.fill();
+    const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 70);
+    g.addColorStop(0, rgba(C.oxideHi, 0.05 + 0.22 * rust)); g.addColorStop(1, rgba(C.oxideHi, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 70, 0, 2 * Math.PI); ctx.fill();
+  };
+  new ResizeObserver(sc.size).observe(canvas);
+  if (!reduced) new IntersectionObserver((es) => { sc.visible = es[0].isIntersecting; }).observe(canvas);
+  scenes.push(sc); sc.size(); return sc;
 }
+let lastT = 0;
 function loop(t) {
   const dt = lastT ? Math.min((t - lastT) / 1000, 0.1) : 0; lastT = t;
-  if (sceneVisible && !document.hidden) drawScene(dt);
+  if (!document.hidden) for (const sc of scenes) if (sc.visible && sc.canvas.clientWidth) sc.draw(dt);
   requestAnimationFrame(loop);
 }
+function drawScene() { for (const sc of scenes) sc.draw(0); }   // one still frame (reduced motion, or after a change)
+let mainScene = null;
 function startScene() {
-  sizeScene();
-  new ResizeObserver(sizeScene).observe(canvas);
-  if (reduced) { phase = SPACING / 2; drawScene(0); return; }
-  new IntersectionObserver((es) => { sceneVisible = es[0].isIntersecting; }).observe(canvas);
-  requestAnimationFrame(loop);
+  mainScene = makeScene($("#scene"), {
+    rust: () => state.sceneRust, pattern: () => state.pattern,
+    lit: () => { const s = new Set(state.readings.map((x) => recv(x.angle))); s.add(recv(state.angle)); return s; },
+  });
+  if (!reduced) requestAnimationFrame(loop);
 }
 
 /* ---------- readings ---------- */

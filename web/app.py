@@ -104,6 +104,55 @@ def sample():
     return jsonify(file=f, rust=float(RUST[j]), readings=rows)
 
 
+@app.get("/api/field")
+def field():
+    """Ex, Ey of one file at one rust level around the ring, with the clean (0%) field of the same file."""
+    f = int(request.args.get("file", 1)); j = int(np.argmin(np.abs(RUST - float(request.args.get("rust", 0)))))
+    F = V[f - 1]
+    pack = lambda jj: {k: F[:, jj, i].tolist() for i, k in enumerate(("ex_re", "ex_im", "ey_re", "ey_im"))}
+    return jsonify(file=f, rust=float(RUST[j]), angle=ANG.tolist(), now=pack(j), clean=pack(0),
+                   group="B" if f in M.groups["B"] else "A")
+
+
+@app.get("/api/filecurve")
+def filecurve():
+    """Ex, Ey of one file at one receiver angle across every rust level (every 0.5%)."""
+    f = int(request.args.get("file", 1)); a = float(request.args.get("angle", 0)) % 360
+    T = M.templates([f], a)[0, ::5]
+    return jsonify(rust=RUST[::5].tolist(), **{k: T[:, i].tolist() for i, k in enumerate(("ex_re", "ex_im", "ey_re", "ey_im"))})
+
+
+@app.post("/api/mismatch")
+def mismatch():
+    """How well each recorded file fits the readings at every rust level: d(f, r) for the first m readings, m = 1..M."""
+    d = request.get_json(force=True)
+    try: rd = parse_readings(d)
+    except ValueError as e: return jsonify(error=str(e)), 400
+    g = M.predict(rd)["group"]; files = M.groups[g]; out = []
+    for m in range(1, len(rd) + 1):
+        d2 = M._match(rd[:m], files)
+        out.append({"m": m, "files": files, "d": (np.sqrt(d2[:, ::5]) / M.scale[g]).tolist(),
+                    "estimate": M.predict(rd[:m])["rust"]})
+    return jsonify(group=g, rust=RUST[::5].tolist(), steps=out)
+
+
+ACC = None
+@app.get("/api/accuracy")
+def accuracy():
+    """Held-out test results saved by verify_website_v3.py (dataset samples answered with their own file and nearby rust hidden)."""
+    global ACC
+    if ACC is None:
+        import csv
+        def rows(path, keys):
+            try:
+                with open(path, encoding="utf-8") as fh: return [{k: (r[k] if k == "group" else float(r[k])) for k in keys} for r in csv.DictReader(fh)]
+            except FileNotFoundError: return []
+        ACC = {"single": rows("reports/website_verification_v3_single.csv", ["file", "group", "rust_true", "angle", "new_heldout", "new_err", "new_low", "new_high"]),
+               "multi": rows("reports/website_verification_v3_multi.csv", ["file", "group", "rust_true", "n_receivers", "heldout", "err", "low", "high"]),
+               "calibration": M.calib}
+    return jsonify(ACC)
+
+
 @app.get("/api/meta")
 def meta(): return jsonify(angles=ANG.tolist(), files=list(range(1, 11)), groups=M.groups)
 
