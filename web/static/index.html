@@ -43,11 +43,12 @@
           <button type="submit" class="primary">Estimate rust</button>
         </div>
         <p id="form-error" class="error" role="alert" hidden></p>
+        <p id="notice" class="notice" role="status" hidden></p>
       </form>
       <div class="list-box">
-        <div class="list-head"><h3 id="list-title">No readings added</h3><button type="button" id="clear" class="link" hidden>Clear all</button></div>
+        <div class="list-head"><h3 id="list-title">No readings added</h3><button type="button" id="clear" class="link" hidden>Start a new sample</button></div>
         <ol id="list" class="list"></ol>
-        <p id="list-empty" class="hint">Estimate rust with nothing added uses the reading in the boxes above on its own.</p>
+        <p id="list-empty" class="hint">Estimate rust with nothing added uses the reading in the boxes above on its own. <button type="button" id="example" class="link">Load an example sample</button></p>
       </div>
     </div>
 
@@ -57,7 +58,7 @@
     </figure>
 
     <aside class="result" aria-live="polite">
-      <div id="result-empty" class="empty"><p>Add readings, or load a sample from the dataset, then choose <strong>Estimate rust</strong>.</p></div>
+      <div id="result-empty" class="empty"><p>Type a reading and choose <strong>Add reading</strong> for each receiver of your sample, then choose <strong>Estimate rust</strong>.</p></div>
       <div id="result" hidden>
         <p class="result-label">Estimated rust</p>
         <p class="big"><span id="r-value">0</span><span class="unit">%</span></p>

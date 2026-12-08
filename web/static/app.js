@@ -66,6 +66,7 @@ svg.addEventListener("keydown", (e) => {
 const form = $("#reading"), FIELDS = ["ex_re", "ex_im", "ey_re", "ey_im", "angle"];
 form.angle.addEventListener("input", () => { const v = parseFloat(form.angle.value); if (!isNaN(v)) setAngle(v, true); });
 FIELDS.forEach((n) => form[n].addEventListener("input", () => form[n].removeAttribute("aria-invalid")));
+function showNotice(msg) { const e = $("#notice"); e.textContent = msg; e.hidden = !msg; }
 function showError(msg) { const e = $("#form-error"); e.textContent = msg; e.hidden = !msg; }
 function readForm() {
   const out = {}, bad = [];
@@ -76,25 +77,31 @@ function formEmpty() { return ["ex_re", "ex_im", "ey_re", "ey_im"].every((n) => 
 function addFromForm() {
   const { out, bad } = readForm();
   if (bad.length) { showError("Enter a number in each highlighted box. Use a dot or comma for decimals."); form[bad[0]].focus(); return false; }
-  showError(""); state.truth = null;
+  showError("");
+  if (state.truth) { state.readings = []; state.truth = null; showNotice("Started a new sample: the dataset readings that were loaded have been cleared."); }
   state.readings.push(out);
   for (const n of ["ex_re", "ex_im", "ey_re", "ey_im"]) form[n].value = "";
   renderList(); form.ex_re.focus(); return true;
 }
-function renderList(checks) {
+const DISAGREE = 30;   // 95% of genuine readings alone land within this of the combined estimate (held-out test)
+function renderList(checks, res) {
   const ol = $("#list"); ol.innerHTML = "";
   state.readings.forEach((r, i) => {
-    const li = document.createElement("li"); if (checks && checks[i] && checks[i].distance >= 0.25) li.classList.add("bad");
-    li.innerHTML = `<b>${fmt(r.angle)}°</b><span>Ex ${fmt(r.ex_re, 4)}${r.ex_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ex_im), 4)}i, Ey ${fmt(r.ey_re, 4)}${r.ey_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ey_im), 4)}i</span><button type="button" aria-label="Remove reading at ${fmt(r.angle)}°">×</button>`;
+    const li = document.createElement("li");
+    const own = res && res.per_reading && res.per_reading.length === state.readings.length ? res.per_reading[i] : null;
+    const off = own !== null && state.readings.length > 1 && Math.abs(own - res.rust) > DISAGREE;
+    if ((checks && checks[i] && checks[i].distance >= 0.25) || off) li.classList.add("bad");
+    const tag = own === null ? "" : `<em title="What this reading gives on its own">${off ? "disagrees: " : "alone "}${fmt(own, 0)}%</em>`;
+    li.innerHTML = `<b>${fmt(r.angle)}°</b><span>Ex ${fmt(r.ex_re, 4)}${r.ex_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ex_im), 4)}i, Ey ${fmt(r.ey_re, 4)}${r.ey_im < 0 ? "−" : "+"}${fmt(Math.abs(r.ey_im), 4)}i</span>${tag}<button type="button" aria-label="Remove reading at ${fmt(r.angle)}°">×</button>`;
     li.querySelector("button").addEventListener("click", () => { state.readings.splice(i, 1); state.truth = null; renderList(); });
     ol.appendChild(li);
   });
   const n = state.readings.length;
-  $("#list-title").textContent = n ? `${n} reading${n > 1 ? "s" : ""} of this sample` : "No readings added";
+  $("#list-title").textContent = !n ? "No readings added" : state.truth ? `Dataset sample: file ${state.truth.file}, ${n} reading${n > 1 ? "s" : ""}` : `${n} reading${n > 1 ? "s" : ""} of this sample`;
   $("#clear").hidden = !n; $("#list-empty").hidden = !!n; markUsed();
 }
 $("#add").addEventListener("click", addFromForm);
-$("#clear").addEventListener("click", () => { state.readings = []; state.truth = null; renderList(); });
+$("#clear").addEventListener("click", () => { state.readings = []; state.truth = null; showNotice(""); renderList(); });
 form.addEventListener("submit", (e) => {
   e.preventDefault();
   if (!formEmpty() && !addFromForm()) return;
@@ -110,7 +117,7 @@ async function run() {
     let held = null;
     if (state.truth) held = await api("/api/predict", { ...body, holdout: { file: state.truth.file, rust: state.truth.rust } });
     state.result = r;
-    renderList(r.checks); renderResult(r, held);
+    renderList(r.checks, held || r); renderResult(r, held);
     const first = state.readings[0];
     const [pat, curve] = await Promise.all([api(`/api/pattern?group=${r.group}&rust=${r.rust}`), api(`/api/curve?group=${r.group}&angle=${first.angle}`)]);
     drawPattern(pat); setRustLayer(r.rust);
@@ -142,6 +149,10 @@ function renderResult(r, held) {
     for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (v[a] === v[b] && v[a] !== 0) dup = true;
     if (dup) msgs.push(`Reading at ${fmt(x.angle)}°: two of its values are identical, which usually means one was pasted twice.`);
   });
+  const src = held || r;
+  const dis = r.n_readings > 1 ? src.per_reading.map((p, i) => [p, i]).filter(([p]) => Math.abs(p - src.rust) > DISAGREE) : [];
+  if (dis.length) msgs.push(`<strong>${dis.length === 1 ? "One reading points" : dis.length + " readings point"} to a very different rust level</strong> (${dis.map(([p, i]) => `${fmt(r.angles[i])}° alone gives ${fmt(p, 0)}%`).join(", ")}). Check it belongs to this sample and was typed correctly.`);
+  if (r.n_readings > 1) msgs.push("Only add readings from the same sample. A reading from another sample can shift the answer without looking wrong.");
   if (!doubtful && worst >= 0.12) msgs.push("Some readings sit a little outside the dataset, so the estimate may be less accurate than shown.");
   if (r.group === "B" && !doubtful) msgs.push("Group B readings barely change with rust (about 2% from clean to fully rusted), so even many receivers leave about ±10 points of error.");
   if (r.n_readings === 1 && !doubtful) msgs.push("Add readings from a few more receivers of the same sample to narrow this down: 3 receivers cut the error on group A from about 5.5 to 3.4 points.");
@@ -156,6 +167,7 @@ function renderResult(r, held) {
 }
 
 /* ---------- dataset check ---------- */
+$("#example").addEventListener("click", () => loadSample({ file: 1, rust: 35, n: 3, start: 20 }));
 const pick = $("#pick");
 function syncPick() { $("#pick-rust-out").textContent = fmt(pick.rust.value) + "%"; }
 pick.rust.addEventListener("input", syncPick);
@@ -237,5 +249,4 @@ function curveChart(curve, reading, r) {
   pick.file.innerHTML = meta.files.map((f) => `<option value="${f}">File ${f} (group ${meta.groups.B.includes(f) ? "B" : "A"})</option>`).join("");
   syncPick();
   state.calib = await api("/api/calibration");
-  await loadSample({ file: 1, rust: 35, n: 3, start: 20 });
 })();

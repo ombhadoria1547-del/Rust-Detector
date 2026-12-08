@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --mill: #E6EAED;      /* page: mill-scale steel */
   --plate: #F7F9FA;     /* panels */
@@ -175,3 +176,8 @@ th { color: var(--muted); font-weight: 600; }
 .list li button:hover { color: var(--oxide); }
 #ring .rx.used { fill: var(--fx); r: 4.5; }
 .pick { grid-template-columns: 0.9fr 1.4fr 0.6fr auto; }
+
+.notice { margin-top: 0.75rem; font-size: var(--step--1); background: #E3ECF3; border-radius: 8px; padding: 0.5rem 0.65rem; }
+.list li { grid-template-columns: 4.2rem 1fr auto auto; }
+.list li em { font-style: normal; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+.list li.bad em { color: var(--oxide); font-weight: 650; }
